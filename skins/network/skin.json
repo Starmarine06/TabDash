@@ -1,0 +1,14 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "NETWORK", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 0, "y": 26, "value": "{ssid}", "size": 22, "max": 22},
+    {"type": "text", "x": 368, "y": 32, "value": "{signal}", "size": 16, "color": "dim", "align": "right"},
+    {"type": "text", "x": 0, "y": 60, "value": "↓ {net.down:speed}", "size": 32, "font": "light"},
+    {"type": "text", "x": 192, "y": 60, "value": "↑ {net.up:speed}", "size": 32, "font": "light", "color": "dim"},
+    {"type": "text", "x": 0, "y": 110, "value": "Ping {ping:0} ms", "size": 17, "empty": "Ping --", "alertAbove": 150, "alertWhen": "ping.failed"},
+    {"type": "text", "x": 368, "y": 112, "value": "{ping.loss:0}% failed", "size": 14, "color": "dim", "align": "right"},
+    {"type": "graph", "x": 0, "y": 140, "w": 366, "h": 44, "source": "ping.history", "max": 250, "points": 60, "alertAbove": 150},
+    {"type": "text", "x": 0, "y": 196, "value": "{net.today:bytes} used today", "size": 16},
+    {"type": "text", "x": 0, "y": 218, "value": "{ip}", "size": 13, "color": "faint"}
+  ]
+}

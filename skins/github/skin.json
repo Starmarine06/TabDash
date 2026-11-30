@@ -1,0 +1,14 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "GITHUB", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 0, "y": 34, "value": "Off. Turn on in SETTINGS.", "size": 15, "color": "faint", "hide": "github.on"},
+    {"type": "text", "x": 0, "y": 26, "value": "{github.unread}", "size": 44, "font": "light", "zeroColor": "faint", "show": "github.on"},
+    {"type": "text", "x": 0, "y": 84, "value": "unread", "size": 14, "color": "dim", "show": "github.ready"},
+    {"type": "text", "x": 130, "y": 26, "value": "{github.prs}", "size": 44, "font": "light", "zeroColor": "faint", "show": "github.on"},
+    {"type": "text", "x": 130, "y": 84, "value": "my PRs", "size": 14, "color": "dim", "show": "github.ready"},
+    {"type": "text", "x": 260, "y": 26, "value": "{github.review}", "size": 44, "font": "light", "zeroColor": "faint", "show": "github.on"},
+    {"type": "text", "x": 260, "y": 84, "value": "to review", "size": 14, "color": "dim", "show": "github.ready"},
+    {"type": "list", "source": "github", "x": 0, "y": 114, "step": 26, "rows": 2, "items": [{"type": "text", "x": 0, "y": 0, "value": "{text}", "size": 15, "max": 44}]},
+    {"type": "text", "x": 0, "y": 170, "value": "{github.status}", "size": 12, "color": "dim", "alertWhen": "github.error", "show": "github.on"}
+  ]
+}

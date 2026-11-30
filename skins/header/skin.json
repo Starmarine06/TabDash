@@ -1,0 +1,9 @@
+{
+  "items": [
+    {"type": "text", "x": 28, "y": 4, "value": "{now:HH:mm}", "size": 70, "font": "light"},
+    {"type": "text", "x": 236, "y": 28, "value": "{now:dddd}", "size": 22},
+    {"type": "text", "x": 236, "y": 58, "value": "{now:dd MMMM}", "size": 17, "color": "dim"},
+    {"type": "text", "x": 700, "y": 50, "value": "{message}", "size": 24, "font": "light", "align": "center", "valign": "middle", "max": 48, "alertWhen": "message.focus"},
+    {"type": "text", "x": 1248, "y": 50, "value": "●  {net.label}", "size": 20, "font": "semibold", "align": "right", "valign": "middle", "alertWhen": "net.alert"}
+  ]
+}

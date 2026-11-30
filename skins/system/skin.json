@@ -1,0 +1,16 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "SYSTEM", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 0, "y": 32, "value": "CPU", "size": 16, "color": "dim"},
+    {"type": "text", "x": 380, "y": 29, "value": "{cpu:0}%", "size": 20, "font": "light", "align": "right", "alertValue": "{cpu}", "alertAbove": 90},
+    {"type": "bar", "x": 0, "y": 61, "w": 380, "h": 3, "value": "{cpu}", "alertValue": "{cpu}", "alertAbove": 90},
+    {"type": "text", "x": 0, "y": 80, "value": "Memory", "size": 16, "color": "dim"},
+    {"type": "text", "x": 380, "y": 77, "value": "{mem.used:0.0} / {mem.total:0.0} GB", "size": 20, "font": "light", "align": "right", "alertValue": "{mem.percent}", "alertAbove": 90},
+    {"type": "bar", "x": 0, "y": 109, "w": 380, "h": 3, "value": "{mem.percent}", "alertValue": "{mem.percent}", "alertAbove": 90},
+    {"type": "text", "x": 0, "y": 128, "value": "Battery · {battery.state}", "size": 16, "color": "dim", "show": "battery.present"},
+    {"type": "text", "x": 380, "y": 125, "value": "{battery.percent:0}%", "size": 20, "font": "light", "align": "right", "show": "battery.present", "alertWhen": "battery.low"},
+    {"type": "bar", "x": 0, "y": 157, "w": 380, "h": 3, "value": "{battery.percent}", "show": "battery.present", "alertWhen": "battery.low"},
+    {"type": "text", "x": 0, "y": 184, "value": "{disk.summary}", "size": 16, "alertWhen": "disk.full"},
+    {"type": "text", "x": 0, "y": 218, "value": "Up {uptime:span}", "size": 13, "color": "faint"}
+  ]
+}

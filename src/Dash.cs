@@ -31,7 +31,7 @@ namespace TabDash
         public Action<Graphics> Paint;
     }
 
-    class Dash : Form
+    class Dash : Form, ICanvas
     {
         const int W = 1280, H = 800;
         static readonly Color Bg = Hex("000000"), Fg = Hex("f2f2f2"), Dim = Hex("8a8a8a"), Faint = Hex("505050"),
@@ -174,12 +174,30 @@ namespace TabDash
         }
 
         // ---- drawing
+        RectangleF clip;
+        public void Clip(RectangleF area) { clip = area; }
+
         void Add(string key, RectangleF bounds, Action<Graphics> paint)
         {
+            var area = clip;
+            if (!area.IsEmpty)
+            {
+                if (!bounds.IntersectsWith(area)) return;
+                bounds.Intersect(area);
+                var inner = paint;
+                paint = g =>
+                {
+                    var state = g.Save();
+                    g.SetClip(area, CombineMode.Intersect);
+                    inner(g);
+                    g.Restore(state);
+                };
+                key += area.ToString();
+            }
             next.Add(new Op { Key = key, Bounds = bounds, Paint = paint });
         }
 
-        void Box(float x, float y, float w, float h, Color fill, Color? outline = null)
+        public void Box(float x, float y, float w, float h, Color fill, Color? outline = null)
         {
             var r = new RectangleF(x, y, w, h);
             Add("box" + r + fill.ToArgb() + outline, RectangleF.Inflate(r, 2, 2), g =>
@@ -190,7 +208,7 @@ namespace TabDash
             });
         }
 
-        void Write(float x, float y, string value, int size, Color color, string family = Text_,
+        public void Write(float x, float y, string value, int size, Color color, string family = Text_,
                    float ax = 0, float ay = 0)
         {
             if (string.IsNullOrEmpty(value)) return;
@@ -212,22 +230,13 @@ namespace TabDash
             Box(x, y, (float)(w * Math.Min(Math.Max(percent, 0), 100) / 100), 3, color);
         }
 
-        void Render()
+        void Render(bool newSample = false)
         {
             next = new List<Op>();
             hits = new List<KeyValuePair<RectangleF, Action>>();
-            Box(32, 100, 1216, 1, Rule);
-            Box(32, 356, 1216, 1, Rule);
-            Box(32, 560, 1216, 1, Rule);
-            Box(430, 116, 1, 428, Rule);
-            Box(848, 116, 1, 428, Rule);
-            string[] upper = { "CLAUDE", "NETWORK", "SYSTEM" }, lower = { "TOP APPS", "GITHUB", "DEADLINES" };
-            for (int i = 0; i < 3; i++)
-            {
-                Write(Cols[i], 114, upper[i], 13, Dim, Bold);
-                Write(Cols[i], 370, lower[i], 13, Dim, Bold);
-            }
-            Header(); ClaudePanel(); Network(); SystemPanel(); AppsPanel(); GitHubPanel(); DeadlinesPanel(); Deck();
+            clip = RectangleF.Empty;
+            Skins.Draw(this, Collect(), newSample);
+            Deck();
 
             // repaint only what appeared, disappeared or changed
             var before = new HashSet<string>(ops.Select(o => o.Key));
@@ -239,200 +248,161 @@ namespace TabDash
                     op.Bounds.Width * scale + 2, op.Bounds.Height * scale + 2)));
         }
 
-        // ---- formatting
-        static string Speed(double b)
-        {
-            return b >= 1048576 ? (b / 1048576).ToString("0.0") + " MB/s" : (b / 1024).ToString("0") + " KB/s";
-        }
-        static string Bytes(double b)
-        {
-            return b >= 1073741824 ? (b / 1073741824).ToString("0.00") + " GB" : (b / 1048576).ToString("0") + " MB";
-        }
-        static string Span(double seconds)
-        {
-            long m = (long)(Math.Max(seconds, 0) / 60), d = m / 1440, h = m / 60 % 24;
-            m %= 60;
-            return d > 0 ? d + "d " + h + "h" : h > 0 ? h + "h " + m.ToString("00") + "m" : m + "m";
-        }
-        static Color Hot(double value, double limit) { return value >= limit ? Accent : Fg; }
+        // ---- what skins can show
         static string Clip(string s, int n) { return s.Length <= n ? s : s.Substring(0, n - 1) + "…"; }
 
-        // ---- panels
-        void Header()
+        public Color Colour(string name, Color fallback)
         {
-            var now = DateTime.Now;
-            Write(28, 4, now.ToString("HH:mm"), 70, Fg, Light);
-            Write(236, 28, now.ToString("dddd", CultureInfo.InvariantCulture), 22, Fg);
-            Write(236, 58, now.ToString("dd MMMM", CultureInfo.InvariantCulture), 17, Dim);
+            switch (name)
+            {
+                case "fg": return Fg;
+                case "dim": return Dim;
+                case "faint": return Faint;
+                case "rule": return Rule;
+                case "accent": return Accent;
+                case "bg": return Bg;
+            }
+            try { return ColorTranslator.FromHtml(name); }
+            catch (Exception) { return fallback; }
+        }
+
+        Values Collect()
+        {
+            var v = new Values();
+            var s = v.Single;
+            var p = Settings.Prefs;
+            s["now"] = DateTime.Now;
+
+            bool focusing = false;
             var message = DateTime.Now < toastUntil ? toast : "";
-            var color = Fg;
             if (message == "" && focusEnd.HasValue)
             {
                 int left = Math.Max((int)(focusEnd.Value - DateTime.Now).TotalSeconds, 0);
                 message = string.Format("Focus  {0:00}:{1:00}", left / 60, left % 60);
-                color = Accent;
+                focusing = true;
             }
-            Write(700, 50, Clip(message, 48), 24, color, Light, 0.5f, 0.5f);
+            s["message"] = message;
+            s["message.focus"] = focusing;
+
             var link = Data.Link;
-            var label = link == "online" ? "ONLINE" : link == "portal" ? "WI-FI LOGIN NEEDED"
-                      : link == "offline" ? "OFFLINE" : "CHECKING";
-            Write(1248, 50, "●  " + label, 20, link == "online" ? Fg : link == null ? Dim : Accent, Bold, 1, 0.5f);
-        }
-
-        static Dict Entry(Dict body, string key)
-        {
-            object v;
-            return body != null && body.TryGetValue(key, out v) ? v as Dict : null;
-        }
-
-        static double? Percent(Dict entry)
-        {
-            object v;
-            return entry != null && entry.TryGetValue("utilization", out v) && v != null
-                ? Convert.ToDouble(v) : (double?)null;
-        }
-
-        void ClaudePanel()
-        {
-            if (!Settings.Prefs.claude) { Write(Cols[0], 140, "Off. Turn on in SETTINGS.", 15, Faint); return; }
-            var c = Data.Claude;
-            var body = c == null ? null : c.Body;
-            int x = Cols[0];
-            string[] keys = { "five_hour", "seven_day" }, names = { "5 hours", "This week" };
-            for (int i = 0; i < 2; i++)
-            {
-                var entry = Entry(body, keys[i]);
-                var pct = Percent(entry);
-                int cx = x + i * 196;
-                var color = pct.HasValue ? Hot(pct.Value, 80) : Fg;
-                Write(cx, 140, names[i], 16, Dim);
-                Write(cx - 4, 158, pct.HasValue ? pct.Value.ToString("0") + "%" : "--", 66, color, Light);
-                Bar(cx, 248, 172, pct ?? 0, color);
-                object reset;
-                if (entry != null && entry.TryGetValue("resets_at", out reset) && reset != null)
-                {
-                    var at = DateTimeOffset.Parse((string)reset, CultureInfo.InvariantCulture);
-                    Write(cx, 260, "resets in " + Span((at - DateTimeOffset.UtcNow).TotalSeconds), 14, Dim);
-                }
-            }
-            var extra = "";
-            foreach (var pair in new[] { new[] { "seven_day_opus", "Opus" }, new[] { "seven_day_sonnet", "Sonnet" } })
-            {
-                var pct = Percent(Entry(body, pair[0]));
-                if (pct.HasValue) extra += pair[1] + " week " + pct.Value.ToString("0") + "%   ";
-            }
-            Write(x, 292, extra, 15, Dim);
-            var error = Data.ClaudeError;
-            if (error != null)
-                Write(x, 326, error == "expired" ? "Sign-in expired: open Claude Code once"
-                      : error.EndsWith("NotFoundException") ? "Sign in to Claude Code first"
-                      : "Can't refresh (" + error + ")", 13, Accent);
-            else if (c != null)
-                Write(x, 326, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(c.Plan) + " plan · "
-                      + Span((DateTime.UtcNow - c.At).TotalSeconds) + " ago", 13, Faint);
-            else
-                Write(x, 326, "Loading…", 13, Dim);
-        }
-
-        void Network()
-        {
-            int x = Cols[1];
+            s["net.label"] = link == "online" ? "ONLINE" : link == "portal" ? "WI-FI LOGIN NEEDED"
+                           : link == "offline" ? "OFFLINE" : "CHECKING";
+            s["net.alert"] = link == "portal" || link == "offline";
+            s["ssid"] = p.network ? Data.Ssid ?? "Wired / unknown" : "Network";
+            s["signal"] = Data.Signal;
+            s["ip"] = p.network ? traffic.Ip : null;
+            s["net.down"] = traffic.Down;
+            s["net.up"] = traffic.Up;
+            s["net.today"] = traffic.Total;
             double[] pings;
             lock (Data.Pings) pings = Data.Pings.ToArray();
-            bool show = Settings.Prefs.network;
-            Write(x, 134, show ? Clip(Data.Ssid ?? "Wired / unknown", 22) : "Network", 22, Fg);
-            Write(x + 368, 140, Data.Signal, 16, Dim, Text_, 1);
-            Write(x, 168, "↓ " + Speed(traffic.Down), 32, Fg, Light);
-            Write(x + 192, 168, "↑ " + Speed(traffic.Up), 32, Dim, Light);
             double ms = pings.Length > 0 ? pings[pings.Length - 1] : -1;
-            Write(x, 218, "Ping " + (ms < 0 ? "--" : ms.ToString("0") + " ms"), 17, ms < 0 ? Accent : Hot(ms, 150));
-            double loss = pings.Length > 0 ? pings.Count(p => p < 0) * 100.0 / pings.Length : 0;
-            Write(x + 368, 220, loss.ToString("0") + "% failed", 14, Dim, Text_, 1);
-            for (int j = 0; j < pings.Length; j++)
+            s["ping"] = ms < 0 ? null : (object)ms;
+            s["ping.failed"] = pings.Length > 0 && ms < 0;
+            s["ping.loss"] = pings.Length > 0 ? pings.Count(x => x < 0) * 100.0 / pings.Length : 0;
+            v.Series["ping.history"] = pings;
+
+            s["cpu"] = cpu;
+            s["uptime"] = Native.GetTickCount64() / 1000.0;
+            var system = Data.System;
+            if (system != null)
             {
-                double p = pings[j];
-                float h = p < 0 ? 44 : (float)Math.Min(Math.Max(44 * p / 250, 2), 44);
-                Box(x + (60 - pings.Length + j) * 6.1f, 292 - h, 3.5f, h, p < 0 || p >= 150 ? Accent : Faint);
+                s["mem.used"] = system.UsedGb;
+                s["mem.total"] = system.TotalGb;
+                s["mem.percent"] = system.MemPercent;
+                s["disk.summary"] = string.Join("    ", system.Disks.Take(3)
+                    .Select(x => x.Name + " " + x.FreeGb.ToString("0") + " GB free"));
+                s["disk.full"] = system.Disks.Any(x => x.Percent >= 92);
+                v.Lists["disks"] = system.Disks.Select(x => new Dict { { "name", x.Name }, { "free", x.FreeGb },
+                                                                       { "percent", x.Percent } }).ToList();
             }
-            Write(x, 304, Bytes(traffic.Total) + " used today", 16, Fg);
-            if (show) Write(x, 326, traffic.Ip, 13, Faint);
-        }
-
-        void Meter(int y, string name, string value, double percent, Color color)
-        {
-            Write(Cols[2], y, name, 16, Dim);
-            Write(Cols[2] + 380, y - 3, value, 20, color, Light, 1);
-            Bar(Cols[2], y + 29, 380, percent, color);
-        }
-
-        void SystemPanel()
-        {
-            var s = Data.System;
-            Meter(140, "CPU", cpu.ToString("0") + "%", cpu, Hot(cpu, 90));
-            if (s == null) return;
-            Meter(188, "Memory", s.UsedGb.ToString("0.0") + " / " + s.TotalGb.ToString("0.0") + " GB",
-                  s.MemPercent, Hot(s.MemPercent, 90));
             var power = SystemInformation.PowerStatus;
             if ((power.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0)
             {
                 double pct = Math.Round(power.BatteryLifePercent * 100);
                 bool plugged = power.PowerLineStatus == PowerLineStatus.Online;
-                var state = plugged ? "charging" : power.BatteryLifeRemaining > 0
-                    ? Span(power.BatteryLifeRemaining) + " left" : "on battery";
-                Meter(236, "Battery · " + state, pct + "%", pct, !plugged && pct <= 20 ? Accent : Fg);
+                int remaining = power.BatteryLifeRemaining;
+                s["battery.present"] = true;
+                s["battery.percent"] = pct;
+                s["battery.low"] = !plugged && pct <= 20;
+                s["battery.state"] = plugged ? "charging" : remaining > 0
+                    ? remaining / 3600 + "h " + (remaining / 60 % 60).ToString("00") + "m left" : "on battery";
             }
-            Write(Cols[2], 292, string.Join("    ", s.Disks.Take(3).Select(d => d.Name + " " + d.FreeGb.ToString("0") + " GB free")),
-                  16, s.Disks.Any(d => d.Percent >= 92) ? Accent : Fg);
-            Write(Cols[2], 326, "Up " + Span(Native.GetTickCount64() / 1000.0), 13, Faint);
-        }
 
-        void AppsPanel()
-        {
             var apps = Data.Apps;
-            if (apps == null) return;
-            for (int i = 0; i < apps.Count; i++)
-            {
-                Write(Cols[0], 398 + i * 36, Clip(apps[i].Key, 28), 17, Fg);
-                Write(Cols[0] + 368, 398 + i * 36, Bytes(apps[i].Value), 17, Dim, Text_, 1);
-            }
+            if (apps != null)
+                v.Lists["apps"] = apps.Select(a => new Dict { { "name", a.Key }, { "memory", a.Value } }).ToList();
+
+            Usage(v);
+            GitHubValues(v);
+
+            var deadlines = Data.Deadlines ?? new List<Deadline>();
+            s["deadlines.any"] = deadlines.Count > 0;
+            v.Lists["deadlines"] = deadlines.Select(x => new Dict { { "days", x.Left },
+                { "due", x.Left == 0 ? "today" : x.Left + "d" }, { "what", x.What }, { "urgent", x.Left <= 3 } }).ToList();
+            return v;
         }
 
-        void GitHubPanel()
+        static Dict Entry(Dict body, string key) { return Json.Get(body, key) as Dict; }
+
+        static void Usage(Values v)
         {
-            int x = Cols[1];
-            if (!Settings.Prefs.github) { Write(x, 398, "Off. Turn on in SETTINGS.", 15, Faint); return; }
+            var s = v.Single;
+            s["claude.on"] = Settings.Prefs.claude;
+            if (!Settings.Prefs.claude) return;
+            var c = Data.Claude;
+            var error = Data.ClaudeError;
+            var body = c == null ? null : c.Body;
+            var extra = "";
+            foreach (var key in new[] { new[] { "five_hour", "5h" }, new[] { "seven_day", "week" },
+                                        new[] { "seven_day_opus", "opus" }, new[] { "seven_day_sonnet", "sonnet" } })
+            {
+                var entry = Entry(body, key[0]);
+                var used = Json.Get(entry, "utilization");
+                if (used == null) continue;
+                s["claude." + key[1]] = Convert.ToDouble(used);
+                var reset = Json.Get(entry, "resets_at") as string;
+                if (reset != null)
+                    s["claude." + key[1] + ".reset"] =
+                        (DateTimeOffset.Parse(reset, CultureInfo.InvariantCulture) - DateTimeOffset.UtcNow).TotalSeconds;
+                if (key[1] == "opus" || key[1] == "sonnet")
+                    extra += CultureInfo.InvariantCulture.TextInfo.ToTitleCase(key[1]) + " week "
+                           + Convert.ToDouble(used).ToString("0") + "%   ";
+            }
+            s["claude.extra"] = extra;
+            s["claude.error"] = error != null;
+            if (error != null)
+                s["claude.status"] = error == "expired" ? "Sign-in expired: open Claude Code once"
+                    : error.EndsWith("NotFoundException") ? "Sign in to Claude Code first" : "Can't refresh (" + error + ")";
+            else if (c != null)
+            {
+                int minutes = (int)(DateTime.UtcNow - c.At).TotalMinutes;
+                s["claude.plan"] = c.Plan;
+                s["claude.status"] = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(c.Plan) + " plan · " + minutes + "m ago";
+            }
+            else s["claude.status"] = "Loading…";
+        }
+
+        static void GitHubValues(Values v)
+        {
+            var s = v.Single;
+            s["github.on"] = Settings.Prefs.github;
+            if (!Settings.Prefs.github) return;
             var g = Data.Hub;
             var error = Data.GitHubError;
-            if (error != null)
-                Write(x, 534, error == "Win32Exception" ? "Needs the GitHub CLI (gh)" : "Can't refresh (" + error + ")", 12, Accent);
-            else if (g == null) Write(x, 534, "Loading…", 12, Dim);
+            s["github.error"] = error != null;
+            s["github.status"] = error == "Win32Exception" ? "Needs the GitHub CLI (gh)"
+                : error != null ? "Can't refresh (" + error + ")" : g == null ? "Loading…" : "";
             if (g == null) return;
-            string[] names = { "unread", "my PRs", "to review" };
-            int[] counts = { g.Notes.Length, g.Mine.Length, g.Review.Length };
-            for (int i = 0; i < 3; i++)
-            {
-                Write(x + i * 130, 390, counts[i].ToString(), 44, counts[i] > 0 ? Fg : Faint, Light);
-                Write(x + i * 130, 448, names[i], 14, Dim);
-            }
-            Func<object, string> pr = o => (string)((Dict)((Dict)o)["repository"])["name"] + ": " + (string)((Dict)o)["title"];
-            var lines = g.Review.Select(o => "review: " + (string)((Dict)o)["title"])
-                .Concat(g.Notes.Select(o => (string)((Dict)((Dict)o)["repository"])["name"] + ": "
-                                            + (string)((Dict)((Dict)o)["subject"])["title"]))
-                .Concat(g.Mine.Select(pr)).DefaultIfEmpty("All clear.").Take(2).ToList();
-            for (int i = 0; i < lines.Count; i++) Write(x, 478 + i * 26, Clip(lines[i], 44), 15, Fg);
-        }
-
-        void DeadlinesPanel()
-        {
-            int x = Cols[2];
-            var rows = Data.Deadlines;
-            if (rows == null || rows.Count == 0) { Write(x, 398, "Nothing yet. TOOLS > Deadlines", 15, Faint); return; }
-            for (int i = 0; i < Math.Min(rows.Count, 4); i++)
-            {
-                int left = rows[i].Left;
-                Write(x, 398 + i * 36, left == 0 ? "today" : left + "d", 17, left <= 3 ? Accent : Dim, Bold);
-                Write(x + 70, 398 + i * 36, Clip(rows[i].What, 30), 17, Fg);
-            }
+            s["github.ready"] = true;
+            s["github.unread"] = g.Notes.Length;
+            s["github.prs"] = g.Mine.Length;
+            s["github.review"] = g.Review.Length;
+            Func<object, string, string, string> read = (o, a, b) => Json.Text(Json.Get(o as Dict, a) as Dict, b, "");
+            v.Lists["github"] = g.Review.Select(o => "review: " + Json.Text(o as Dict, "title", ""))
+                .Concat(g.Notes.Select(o => read(o, "repository", "name") + ": " + read(o, "subject", "title")))
+                .Concat(g.Mine.Select(o => read(o, "repository", "name") + ": " + Json.Text(o as Dict, "title", "")))
+                .DefaultIfEmpty("All clear.").Take(20).Select(text => new Dict { { "text", text } }).ToList();
         }
 
         // ---- buttons
@@ -527,6 +497,10 @@ namespace TabDash
                 Setting("accent", "E790", "Accent colour", false, () => p.accent = After(Accents, p.accent)),
                 Setting("focus", "E916", "Focus: " + p.focus + " min", false,
                         () => p.focus = After(new[] { 15, 25, 45, 60 }, p.focus)),
+                C("set-skins", "E771", "Skins folder", () => Actions.Open(Skins.Folder, "")),
+                C("set-layout", "E70F", "Edit layout", () => Actions.Open("notepad.exe", "\"" + Skins.Layout + "\"")),
+                C("set-reset", "E72C", "Reset skins", () => { Skins.Reset(); Skins.Reload(true); Say("Old skins moved to a backup folder", 6); },
+                  false, true),
                 C("set-folder", "E838", "Settings folder", () => Actions.Open(Settings.Folder, "")) };
         }
 
@@ -651,6 +625,8 @@ namespace TabDash
             string error;
             config = Settings.Load(out error);
             Data.Refresh();
+            Skins.Reload(true);
+            Skins.RefreshMeasures();
             Say(error ?? "Refreshing…", 3);
         }
 
@@ -705,8 +681,10 @@ namespace TabDash
                 Say("Focus done. Take a break.", 60);
                 System.Media.SystemSounds.Asterisk.Play();
             }
+            Skins.Pump();
+            if (ticks % 2 == 0) Skins.Reload(false); // pick up edited skins
             if (ticks % 10 == 0 && Screens.Find() != screen) Place(); // tab connected, gone or resized
-            else Render();
+            Render(true);
         }
     }
 }

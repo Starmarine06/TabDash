@@ -1,0 +1,16 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "CLAUDE", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 0, "y": 32, "value": "Off. Turn on in SETTINGS.", "size": 15, "color": "faint", "hide": "claude.on"},
+    {"type": "text", "x": 0, "y": 32, "value": "5 hours", "size": 16, "color": "dim", "show": "claude.on"},
+    {"type": "text", "x": -4, "y": 50, "value": "{claude.5h:0}%", "size": 66, "font": "light", "empty": "--", "alertAbove": 80, "show": "claude.on"},
+    {"type": "bar", "x": 0, "y": 140, "w": 172, "h": 3, "value": "{claude.5h}", "alertAbove": 80, "show": "claude.on"},
+    {"type": "text", "x": 0, "y": 152, "value": "resets in {claude.5h.reset:span}", "size": 14, "color": "dim", "show": "claude.on"},
+    {"type": "text", "x": 196, "y": 32, "value": "This week", "size": 16, "color": "dim", "show": "claude.on"},
+    {"type": "text", "x": 192, "y": 50, "value": "{claude.week:0}%", "size": 66, "font": "light", "empty": "--", "alertAbove": 80, "show": "claude.on"},
+    {"type": "bar", "x": 196, "y": 140, "w": 172, "h": 3, "value": "{claude.week}", "alertAbove": 80, "show": "claude.on"},
+    {"type": "text", "x": 196, "y": 152, "value": "resets in {claude.week.reset:span}", "size": 14, "color": "dim", "show": "claude.on"},
+    {"type": "text", "x": 0, "y": 184, "value": "{claude.extra}", "size": 15, "color": "dim", "show": "claude.on"},
+    {"type": "text", "x": 0, "y": 218, "value": "{claude.status}", "size": 13, "color": "faint", "alertWhen": "claude.error", "show": "claude.on"}
+  ]
+}

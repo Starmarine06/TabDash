@@ -1,0 +1,6 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "TOP APPS", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "list", "source": "apps", "x": 0, "y": 34, "step": 36, "rows": 4, "items": [{"type": "text", "x": 0, "y": 0, "value": "{name}", "size": 17, "max": 28}, {"type": "text", "x": 368, "y": 0, "value": "{memory:bytes}", "size": 17, "color": "dim", "align": "right"}]}
+  ]
+}

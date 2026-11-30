@@ -45,7 +45,13 @@ Everything in the SETTINGS tab is saved the moment you tap it.
 | Show Wi-Fi | Hides the network name and local IP |
 | Accent colour, Focus | Colour and focus timer length |
 
-Files live in `%APPDATA%\TabDash`.
+Files live in `%APPDATA%\TabDash`. The same tab opens your skins folder and layout, and can reset them.
+
+## Skins
+
+Every panel is a skin: a `skin.json` listing its text, bars, graphs and lists, placed by `layout.json`. Move panels around, drop the ones you don't want, or build your own from a command, a web address or a text file. Changes load while it runs.
+
+The full reference is in [docs/SKINS.md](docs/SKINS.md).
 
 ## Your own buttons
 
@@ -72,6 +78,7 @@ Deadlines go in `deadlines.txt`, one per line: `2027-01-15 | Submit the report`.
 | GitHub, through your `gh` login | Only with the GitHub panel on |
 | `api.anthropic.com` | Only with Claude usage on. Your local sign-in token is read and sent there, nowhere else, and never saved by TabDash. The usage endpoint is undocumented and could stop working. |
 | `speed.cloudflare.com` | Only when you tap Speed test (10 MB) |
+| Whatever your skins name | Only skins in your layout. The `example` skin, if you add it, calls `api.github.com` |
 
 No telemetry. This is a personal project and isn't affiliated with Anthropic, GitHub or spacedesk.
 

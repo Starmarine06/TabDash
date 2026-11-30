@@ -1,0 +1,7 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "DEADLINES", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 0, "y": 34, "value": "Nothing yet. TOOLS > Deadlines", "size": 15, "color": "faint", "hide": "deadlines.any"},
+    {"type": "list", "source": "deadlines", "x": 0, "y": 34, "step": 36, "rows": 4, "items": [{"type": "text", "x": 0, "y": 0, "value": "{due}", "size": 17, "color": "dim", "font": "semibold", "alertWhen": "urgent"}, {"type": "text", "x": 70, "y": 0, "value": "{what}", "size": 17, "max": 30}]}
+  ]
+}

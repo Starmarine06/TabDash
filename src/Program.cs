@@ -58,6 +58,8 @@ namespace TabDash
                 // stay out of the way of whatever else is running
                 using (var me = Process.GetCurrentProcess()) me.PriorityClass = ProcessPriorityClass.BelowNormal;
                 Settings.Create();
+                Skins.WriteDefaults();
+                Skins.Reload(true);
                 Data.Start();
                 Application.EnableVisualStyles();
                 var dash = new Dash(args.Contains("--auto"));

@@ -1,0 +1,14 @@
+{
+  "measures": {
+    "pc": {"type": "command", "run": "hostname", "every": 3600},
+    "note": {"type": "file", "path": "note.txt", "every": 10},
+    "quote": {"type": "web", "url": "https://api.github.com/zen", "every": 3600}
+  },
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "MY PANEL", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 0, "y": 30, "value": "{pc}", "size": 28, "font": "light", "empty": "running hostname..."},
+    {"type": "text", "x": 0, "y": 72, "value": "{note}", "size": 16, "empty": "Put note.txt next to this skin.json", "max": 40},
+    {"type": "text", "x": 0, "y": 100, "value": "{quote}", "size": 14, "color": "dim", "max": 52},
+    {"type": "graph", "x": 0, "y": 130, "w": 366, "h": 44, "value": "{cpu}", "max": 100, "points": 60, "alertAbove": 90}
+  ]
+}
