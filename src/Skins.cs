@@ -483,6 +483,7 @@ namespace TabDash
             bool alert = Alert(item, v, number);
             var name = alert ? Json.Text(item, "alertColor", "accent") : Json.Text(item, "color", fallback);
             if (!alert && number == 0 && Json.Text(item, "zeroColor") != null) name = Json.Text(item, "zeroColor");
+            if (name.StartsWith("{")) name = v.Fill(name) ?? fallback;
             return canvas.Colour(name, Color.White);
         }
 

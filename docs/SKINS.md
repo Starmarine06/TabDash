@@ -61,7 +61,7 @@ Positions are measured from the skin's top left corner.
 
 All types take:
 
-- `color`: `fg`, `dim`, `faint`, `rule`, `accent`, `bg` or `#rrggbb`
+- `color`: `fg`, `dim`, `faint`, `rule`, `accent`, `bg` or `#rrggbb`, or a value holding one such as `{color}`
 - `show` / `hide`: a value name. The item shows or hides when it's true (not empty, not zero)
 - `alertWhen`: a value name. `alertAbove` / `alertBelow`: numbers, checked against the item's value or `alertValue`. `alertColor` defaults to `accent`
 
@@ -104,7 +104,7 @@ PowerShell is heavy to start, so give it a long `every`.
 | Claude | `claude.on`, `claude.5h`, `claude.5h.reset`, `claude.week`, `claude.week.reset`, `claude.opus`, `claude.sonnet`, `claude.extra`, `claude.plan`, `claude.status`, `claude.error` |
 | GitHub | `github.on`, `github.ready`, `github.unread`, `github.prs`, `github.review`, `github.status`, `github.error` |
 | Deadlines | `deadlines.any` |
-| Calendar | `calendar.linked`, `calendar.any`, `calendar.status`, `calendar.error` |
+| Calendar | `calendar.linked`, `calendar.any`, `calendar.status`, `calendar.error`, `next.title`, `next.label`, `next.countdown`, `next.detail`, `next.color` |
 
 | List source | Row fields |
 |---|---|
@@ -112,4 +112,4 @@ PowerShell is heavy to start, so give it a long `every`.
 | `disks` | `name`, `free` (GB), `percent` |
 | `github` | `text` |
 | `deadlines` | `days`, `due`, `what`, `urgent` |
-| `calendar` | `when`, `title`, `where`, `soon` |
+| `calendar` (after the next event) | `when`, `title`, `where`, `color`, `soon` |

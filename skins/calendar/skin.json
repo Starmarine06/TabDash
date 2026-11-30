@@ -1,11 +1,19 @@
 {
   "items": [
     {"type": "text", "x": 0, "y": 6, "value": "CALENDAR", "size": 13, "color": "dim", "font": "semibold"},
-    {"type": "text", "x": 0, "y": 34, "value": "Nothing coming up.", "size": 15, "color": "faint", "hide": "calendar.any"},
-    {"type": "list", "source": "calendar", "x": 0, "y": 34, "step": 33, "rows": 4, "items": [
-      {"type": "text", "x": 0, "y": 2, "value": "{when}", "size": 14, "color": "dim", "font": "semibold", "alertWhen": "soon"},
-      {"type": "text", "x": 96, "y": 0, "value": "{title}", "size": 17, "max": 32}
+    {"type": "text", "x": 0, "y": 40, "value": "Nothing coming up.", "size": 15, "color": "faint", "hide": "calendar.any"},
+
+    {"type": "box", "x": 0, "y": 30, "w": 4, "h": 70, "color": "{next.color}", "show": "calendar.any"},
+    {"type": "text", "x": 14, "y": 28, "value": "{next.label}", "size": 13, "color": "{next.color}", "font": "semibold"},
+    {"type": "text", "x": 376, "y": 28, "value": "{next.countdown}", "size": 14, "font": "semibold", "align": "right"},
+    {"type": "text", "x": 14, "y": 46, "value": "{next.title}", "size": 24, "font": "light", "max": 33},
+    {"type": "text", "x": 14, "y": 80, "value": "{next.detail}", "size": 13, "color": "dim", "max": 56},
+
+    {"type": "list", "source": "calendar", "x": 0, "y": 111, "step": 28, "rows": 2, "items": [
+      {"type": "box", "x": 0, "y": 3, "w": 4, "h": 17, "color": "{color}"},
+      {"type": "text", "x": 14, "y": 3, "value": "{when}", "size": 13, "color": "dim", "font": "semibold"},
+      {"type": "text", "x": 104, "y": 0, "value": "{title}", "size": 16, "max": 32}
     ]},
-    {"type": "text", "x": 0, "y": 170, "value": "{calendar.status}", "size": 12, "color": "faint", "alertWhen": "calendar.error"}
+    {"type": "text", "x": 0, "y": 172, "value": "{calendar.status}", "size": 12, "color": "faint", "alertWhen": "calendar.error"}
   ]
 }

@@ -1,4 +1,4 @@
-// Calendar: reads private iCal links (Google Calendar's "secret address"), read only.
+﻿// Calendar: reads private iCal links (Google Calendar's "secret address"), read only.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -434,28 +434,153 @@ namespace TabDash
         DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         DateTime? picked; // null shows what is coming up
 
+        static readonly string[] Palette = { "5aa9ff", "3ecf8e", "f5b942", "ff7ab6", "b08cff", "4dd0e1", "ff8a65" };
+
+        // The same title always gets the same colour, so a class is recognisable at a glance.
+        static string ColourName(Occurrence o)
+        {
+            if (o.Where == "deadline") return "accent";
+            uint hash = 2166136261;
+            foreach (char c in o.Title) hash = unchecked((hash ^ c) * 16777619);
+            return "#" + Palette[hash % Palette.Length];
+        }
+
+        static string Times(Occurrence o)
+        {
+            return o.AllDay ? "All day" : o.Start.ToString("HH:mm") + " – " + o.End.ToString("HH:mm");
+        }
+
+        static bool Running(Occurrence o, DateTime now) { return !o.AllDay && o.Start <= now && o.End > now; }
+
+        static string Countdown(Occurrence o, DateTime now)
+        {
+            if (o.AllDay)
+            {
+                int days = (o.Start.Date - now.Date).Days;
+                return days <= 0 ? "today" : days == 1 ? "tomorrow" : "in " + days + " days";
+            }
+            var left = Running(o, now) ? o.End - now : o.Start - now;
+            int minutes = Math.Max((int)Math.Ceiling(left.TotalMinutes), 0);
+            var span = minutes >= 1440 ? minutes / 1440 + "d " + minutes / 60 % 24 + "h"
+                     : minutes >= 60 ? minutes / 60 + "h " + (minutes % 60).ToString("00") + "m" : minutes + " min";
+            return (Running(o, now) ? "ends in " : "in ") + span;
+        }
+
+        static string DayName(DateTime day, DateTime today)
+        {
+            int ahead = (day.Date - today).Days;
+            return ahead == 0 ? "TODAY" : ahead == 1 ? "TOMORROW"
+                 : day.ToString("dddd d MMMM", CultureInfo.InvariantCulture).ToUpperInvariant();
+        }
+
+        // Still to come, with the one to look at first: whatever is on now or next at a set time.
+        static List<Occurrence> Upcoming(DateTime now, out Occurrence focus)
+        {
+            var list = Diary.Between(now.Date, now.Date.AddDays(60))
+                            .Where(o => o.AllDay || o.End > now || o.Start >= now).ToList();
+            focus = list.FirstOrDefault(o => !o.AllDay) ?? list.FirstOrDefault();
+            return list;
+        }
+
         // What the dashboard skin shows.
         static void CalendarValues(Values v)
         {
             var now = DateTime.Now;
-            var next = Diary.Between(now.Date, now.Date.AddDays(60)).Where(o => o.AllDay || o.End > now || o.Start >= now)
-                            .Take(8).ToList();
+            Occurrence focus;
+            var next = Upcoming(now, out focus);
             v.Single["calendar.linked"] = Diary.Links > 0;
             v.Single["calendar.any"] = next.Count > 0;
             v.Single["calendar.status"] = Data.CalendarError != null ? "Can't refresh (" + Data.CalendarError + ")"
                 : Diary.Links == 0 ? "Add your link under CALENDAR" : "";
             v.Single["calendar.error"] = Data.CalendarError != null;
-            v.Lists["calendar"] = next.Select(o => new Dictionary<string, object> {
+            if (focus != null)
+            {
+                v.Single["next.title"] = focus.Title;
+                v.Single["next.label"] = Running(focus, now) ? "NOW" : "NEXT";
+                v.Single["next.countdown"] = Countdown(focus, now);
+                v.Single["next.detail"] = Diary.When(focus, now).Replace("Now", "Today") + "  ·  " + Times(focus)
+                                        + (focus.Where.Length > 0 ? "  ·  " + focus.Where : "");
+                v.Single["next.color"] = ColourName(focus);
+            }
+            v.Lists["calendar"] = next.Where(o => o != focus).Take(8).Select(o => new Dictionary<string, object> {
                 { "when", Diary.When(o, now) }, { "title", o.Title }, { "where", o.Where },
-                { "soon", !o.AllDay && o.Start <= now.AddMinutes(15) && o.End > now } }).ToList();
+                { "color", ColourName(o) }, { "soon", Running(o, now) } }).ToList();
+        }
+
+        // Breaks a title over two lines at a space.
+        static string[] TwoLines(string text, int width)
+        {
+            if (text.Length <= width) return new[] { text, "" };
+            int cut = text.LastIndexOf(' ', width);
+            if (cut < width / 2) cut = width;
+            return new[] { text.Substring(0, cut).Trim(), Clip(text.Substring(cut).Trim(), width) };
+        }
+
+        void FocusCard(Occurrence o, DateTime now)
+        {
+            Box(852, 82, 396, 156, KeyFill);
+            if (o == null)
+            {
+                Write(872, 146, Diary.Links == 0 ? "No calendar linked" : "Nothing coming up", 22, Dim, Light);
+                return;
+            }
+            var colour = Colour(ColourName(o), Accent);
+            Box(852, 82, 5, 156, colour);
+            Write(872, 92, Running(o, now) ? "NOW" : "NEXT", 13, colour, Bold);
+            Write(1234, 92, Countdown(o, now), 15, Fg, Bold, 1);
+            var title = TwoLines(o.Title, 30);
+            Write(872, 114, title[0], 25, Fg, Light);
+            Write(872, 145, title[1], 25, Fg, Light);
+            Write(872, 184, DayName(o.Start, now.Date) == "TODAY" ? Times(o)
+                  : o.Start.ToString("ddd d MMM", CultureInfo.InvariantCulture) + "  ·  " + Times(o), 16, Dim);
+            Write(872, 208, Clip(o.Where, 44), 15, Fg);
+            if (Running(o, now) && o.End > o.Start)
+            {
+                Box(857, 234, 391, 4, Rule);
+                Box(857, 234, (float)(391 * (now - o.Start).TotalSeconds / (o.End - o.Start).TotalSeconds), 4, colour);
+            }
+        }
+
+        // Rows under day headings, as many as fit.
+        void Agenda(List<Occurrence> list, DateTime today, DateTime now)
+        {
+            int y = 250, shown = 0;
+            DateTime heading = DateTime.MinValue;
+            foreach (var o in list)
+            {
+                var day = o.Start.Date < today && !picked.HasValue ? today : o.Start.Date;
+                if (picked.HasValue) day = picked.Value;
+                bool fresh = day != heading;
+                if (y + (fresh ? 22 : 0) + 46 > 556) break;
+                if (fresh)
+                {
+                    Write(852, y, DayName(day, today), 12, Dim, Bold);
+                    y += 22;
+                    heading = day;
+                }
+                Box(852, y + 2, 4, 38, Colour(ColourName(o), Accent));
+                Write(866, y, o.AllDay ? "All" : o.Start.ToString("HH:mm"), 15, Fg, Bold);
+                Write(866, y + 21, o.AllDay ? "day" : o.End.ToString("HH:mm"), 13, Dim);
+                Write(928, y, Clip(o.Title, 34), 17, Running(o, now) ? Colour(ColourName(o), Accent) : Fg);
+                Write(928, y + 23, Clip(o.Where, 46), 12, Dim);
+                y += 48;
+                shown++;
+            }
+            if (list.Count == 0)
+            {
+                if (picked.HasValue) Write(852, y, DayName(picked.Value, today), 12, Dim, Bold);
+                Write(852, y + (picked.HasValue ? 26 : 0), picked.HasValue ? "A free day." : "", 16, Faint);
+            }
+            if (list.Count > shown) Write(1248, 250, "+" + (list.Count - shown) + " more", 12, Dim, Text_, 1);
         }
 
         void CalendarView()
         {
             var culture = CultureInfo.InvariantCulture;
             var today = DateTime.Today;
+            var now = DateTime.Now;
             Write(32, 16, month.ToString("MMMM yyyy", culture), 40, Fg, Light);
-            Write(1248, 24, DateTime.Now.ToString("HH:mm", culture), 34, Fg, Light, 1);
+            Write(1248, 14, now.ToString("HH:mm", culture), 34, Fg, Light, 1);
 
             // weeks start on Monday
             var first = month.AddDays(-(((int)month.DayOfWeek + 6) % 7));
@@ -468,41 +593,31 @@ namespace TabDash
                 int x = 32 + i % 7 * 112, y = 106 + i / 7 * 75;
                 bool inMonth = day.Month == month.Month, isToday = day == today, isPicked = picked == day;
                 Box(x, y, 108, 71, isPicked ? KeyFill : Bg, isPicked ? Fg : isToday ? Accent : Rule);
-                Write(x + 8, y + 3, day.Day.ToString(), 18, isToday ? Accent : inMonth ? Fg : Faint, isToday ? Bold : Text_);
+                Write(x + 8, y + 2, day.Day.ToString(), 17, isToday ? Accent : inMonth ? Fg : Faint, isToday ? Bold : Text_);
                 var here = shown.Where(o => o.On(day)).ToList();
                 for (int n = 0; n < Math.Min(here.Count, 2); n++)
-                    Write(x + 8, y + 31 + n * 18, Clip(here[n].Title, 15), 12, inMonth ? Dim : Faint);
-                if (here.Count > 2) Write(x + 100, y + 5, "+" + (here.Count - 2), 12, Accent, Text_, 1);
+                {
+                    var colour = Colour(ColourName(here[n]), Accent);
+                    if (!inMonth) colour = Color.FromArgb(colour.R / 2, colour.G / 2, colour.B / 2);
+                    Box(x + 4, y + 28 + n * 20, 100, 18, Color.FromArgb(colour.R / 5, colour.G / 5, colour.B / 5));
+                    Box(x + 4, y + 28 + n * 20, 3, 18, colour);
+                    Write(x + 11, y + 29 + n * 20, Clip(here[n].Title, 14), 12, inMonth ? Fg : Dim);
+                }
+                if (here.Count > 2) Write(x + 100, y + 4, "+" + (here.Count - 2), 12, Dim, Text_, 1);
                 var chosen = day;
                 Hit(x, y, 108, 71, () => picked = picked == chosen ? (DateTime?)null : chosen);
             }
 
-            Box(828, 84, 1, 470, Rule);
-            var now = DateTime.Now;
-            var list = picked.HasValue
-                ? Diary.Between(picked.Value, picked.Value.AddDays(1))
-                : Diary.Between(today, today.AddDays(60)).Where(o => o.AllDay || o.End > now || o.Start >= now).ToList();
-            Write(852, 82, picked.HasValue ? picked.Value.ToString("dddd d MMMM", culture).ToUpperInvariant() : "COMING UP",
-                  13, Dim, Bold);
-            for (int i = 0; i < Math.Min(list.Count, 7); i++)
-            {
-                var o = list[i];
-                int y = 108 + i * 62;
-                var when = picked.HasValue
-                    ? (o.AllDay ? "All day" : o.Start.ToString("HH:mm", culture) + " – " + o.End.ToString("HH:mm", culture))
-                    : Diary.When(o, now) + (o.AllDay ? "" : "  ·  until " + o.End.ToString("HH:mm", culture));
-                bool soon = !o.AllDay && o.Start <= now.AddMinutes(15) && o.End > now;
-                Write(852, y, when, 13, soon ? Accent : Dim, Bold);
-                Write(852, y + 17, Clip(o.Title, 36), 18, Fg);
-                Write(852, y + 40, Clip(o.Where, 48), 12, Faint);
-            }
-            if (list.Count == 0) Write(852, 108, "Nothing here.", 16, Faint);
-            if (list.Count > 7) Write(1248, 82, "+" + (list.Count - 7) + " more", 13, Dim, Text_, 1);
+            Occurrence focus;
+            var upcoming = Upcoming(now, out focus);
+            FocusCard(focus, now);
+            Agenda(picked.HasValue ? Diary.Between(picked.Value, picked.Value.AddDays(1))
+                                   : upcoming.Where(o => o != focus).ToList(), today, now);
 
             var status = Data.CalendarError != null ? "Can't refresh (" + Data.CalendarError + ")"
                 : Diary.Links == 0 ? "No calendar linked. Copy your secret iCal address, then tap Paste link."
                 : Diary.ReadAt == DateTime.MinValue ? "Loading…" : "Updated " + Diary.ReadAt.ToString("HH:mm", culture);
-            Write(1248, 66, status, 12, Data.CalendarError != null ? Accent : Dim, Text_, 1);
+            Write(1248, 58, status, 12, Data.CalendarError != null ? Accent : Dim, Text_, 1);
         }
 
         List<Choice> CalendarChoices()

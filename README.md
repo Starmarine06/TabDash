@@ -54,6 +54,8 @@ Files live in `%APPDATA%\TabDash`. The same tab opens your skins folder and layo
 1. In Google Calendar on the web, open the calendar's **Settings** and copy **Secret address in iCal format**.
 2. On the dashboard, open **CALENDAR** and tap **Paste link**.
 
+The current or next event gets a large card with a countdown, the rest are grouped by day, and each title keeps its own colour.
+
 Repeat for more calendars. **Remove links** forgets them all. Tap a day to see what's on it.
 
 - Read only. You add and edit events in Google.
