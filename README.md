@@ -13,11 +13,14 @@ A status dashboard with big buttons for an old tablet used as a second monitor t
 - Wi-Fi name and signal, speeds, ping, data used today, and a warning when a captive portal wants you to log in again
 - CPU, memory, battery, disk space and the hungriest apps
 - Claude plan usage (5 hour and weekly limits), off until you turn it on
-- GitHub notifications and pull requests
+- Latest Windows notifications on the dashboard, with a full ALERTS page (off until you turn it on)
+- GitHub notifications and pull requests (add the `github` skin to your layout)
 - Your Google Calendar: next events on the dashboard and a full month view, with deadlines mixed in
 - Media keys, per-app volume, app launchers, mic mute, lock, sleep, a focus timer, a speed test and your own macros
 
 - Screens off: blacks out every other screen and holds keyboard and mouse until you enter your PIN
+
+Tabs slide, buttons sink when tapped and changed text fades in. Turn it off with **TOOLS > Animations** if your link struggles.
 
 Tapping a button doesn't steal focus from whatever you're doing on the main screen.
 
@@ -31,7 +34,7 @@ Windows 10 or 11. It uses the .NET Framework that's already part of Windows, so 
 
 Optional extras:
 
-- GitHub panel: install the [GitHub CLI](https://cli.github.com/) and run `gh auth login`.
+- GitHub panel: add the `github` skin to your layout, install the [GitHub CLI](https://cli.github.com/) and run `gh auth login`.
 - Claude usage panel: sign in to Claude Code on the same PC, then switch it on in SETTINGS.
 
 ## Settings
@@ -64,6 +67,15 @@ Repeat for more calendars. **Remove links** forgets them all. Tap a day to see w
 - Clipboard history may keep a copy after you paste. Clear it if you share the PC.
 - Some school and work accounts don't offer the secret address.
 - Other calendars that publish an https `.ics` link work too.
+
+## Notifications
+
+Open **ALERTS** and tap **Show**. The dashboard lists the three newest toasts from the Windows notification centre, and the ALERTS page holds up to 60.
+
+- Read only. Clearing a notification in Windows removes it here too.
+- Message text is visible to anyone who can see the tablet.
+- Nothing is saved or sent anywhere.
+- If it asks for access, tap **Access settings** and let apps read your notifications.
 
 ## Screens off
 
@@ -105,7 +117,7 @@ Deadlines go in `deadlines.txt`, one per line: `2027-01-15 | Submit the report`.
 | `1.1.1.1` | Ping, every 5 s |
 | Your calendar links | Only once you add one, every 5 minutes |
 | GitHub, through your `gh` login | Only with the GitHub panel on |
-| `api.anthropic.com` | Only with Claude usage on. Your local sign-in token is read and sent there, nowhere else, and never saved by TabDash. The usage endpoint is undocumented and could stop working. |
+| `api.anthropic.com` | Only with Claude usage on: once at start, then hourly, plus when you tap the panel. Your local sign-in token is read and sent there, nowhere else, and never saved by TabDash. The usage endpoint is undocumented and could stop working. |
 | `speed.cloudflare.com` | Only when you tap Speed test (10 MB) |
 | Whatever your skins name | Only skins in your layout. The `example` skin, if you add it, calls `api.github.com` |
 

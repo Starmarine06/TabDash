@@ -1,0 +1,12 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "NOTIFICATIONS", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 390, "y": 6, "value": "{notifications.count}", "size": 13, "color": "faint", "align": "right", "show": "notifications.count"},
+    {"type": "list", "source": "notifications", "x": 0, "y": 30, "step": 52, "rows": 3, "items": [
+      {"type": "text", "x": 0, "y": 0, "value": "{app}", "size": 12, "color": "accent", "font": "semibold", "max": 40},
+      {"type": "text", "x": 390, "y": 0, "value": "{age}", "size": 12, "color": "dim", "align": "right"},
+      {"type": "text", "x": 0, "y": 19, "value": "{line}", "size": 15, "max": 50}
+    ]},
+    {"type": "text", "x": 0, "y": 170, "value": "{notifications.status}", "size": 12, "color": "dim", "alertWhen": "notifications.error"}
+  ]
+}

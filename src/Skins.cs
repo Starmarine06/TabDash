@@ -1,4 +1,4 @@
-﻿// The skin engine: layout.json places skins, each skins\<name>\skin.json describes what to draw.
+// The skin engine: layout.json places skins, each skins\<name>\skin.json describes what to draw.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -260,6 +260,9 @@ namespace TabDash
     {
         public string Name, Error;
         public RectangleF Box;
+        public string[] Feeds = new string[0]; // built-in data this panel shows
+        public int? Every;                     // pace for those feeds; 0 means only on a tap
+        public bool Tappable;
         public List<Dict> Items = new List<Dict>();
         public List<Measure> Measures = new List<Measure>();
     }
@@ -309,24 +312,32 @@ namespace TabDash
         // Adds default skins introduced after someone's first run, without touching their own edits.
         public static void Upgrade()
         {
-            if (Settings.Prefs.layout >= 1) return;
-            var target = Path.Combine(Folder, "calendar", "skin.json");
+            if (Settings.Prefs.layout >= 2) return;
+            // the calendar took the deadlines panel's place (deadlines show up inside it)
+            if (Settings.Prefs.layout < 1) Swap("deadlines", "calendar", Layout + ".bak");
+            // notifications took the GitHub panel's place
+            Swap("github", "notifications", Layout + ".v1.bak");
+            Settings.Prefs.layout = 2;
+            Settings.SavePrefs();
+        }
+
+        // Writes the new skin if it is missing, then gives it the old one's place in the layout.
+        static void Swap(string old, string added, string backup)
+        {
+            var target = Path.Combine(Folder, added, "skin.json");
             if (!File.Exists(target))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
-                using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream("skin.calendar.json"))
+                using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream("skin." + added + ".json"))
                 using (var to = File.Create(target))
                     from.CopyTo(to);
             }
-            // the calendar takes the deadlines panel's place (deadlines show up inside it)
             var layout = File.ReadAllText(Layout);
-            if (layout.Contains("\"deadlines\"") && !layout.Contains("\"calendar\""))
+            if (layout.Contains("\"" + old + "\"") && !layout.Contains("\"" + added + "\""))
             {
-                File.Copy(Layout, Layout + ".bak", true);
-                File.WriteAllText(Layout, layout.Replace("\"deadlines\"", "\"calendar\""));
+                File.Copy(Layout, backup, true);
+                File.WriteAllText(Layout, layout.Replace("\"" + old + "\"", "\"" + added + "\""));
             }
-            Settings.Prefs.layout = 1;
-            Settings.SavePrefs();
         }
 
         // Moves the current skins and layout aside, then writes fresh ones.
@@ -371,6 +382,7 @@ namespace TabDash
                     foreach (var line in raw.OfType<object[]>())
                         if (line.Length == 4) drawn.Add(line.Select(o => Convert.ToSingle(o, CultureInfo.InvariantCulture)).ToArray());
                 loaded = next;
+                Pace();
                 lines = drawn;
                 layoutError = null;
             }
@@ -388,6 +400,12 @@ namespace TabDash
                 var folder = Path.Combine(Folder, skin.Name);
                 var root = Json.Read(Path.Combine(folder, "skin.json"));
                 skin.Items = Json.Objects(root, "items");
+                // "data" names the built-in feeds; without it the folder name decides
+                var data = Json.Text(root, "data") ?? (skin.Name == "network" ? "link ping wifi" : skin.Name);
+                skin.Feeds = data.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                                 .Where(n => Data.Find(n) != null).ToArray();
+                double pace = Json.Number(root, "every", -1);
+                skin.Every = pace < 0 ? (int?)null : (int)pace;
                 var measures = Json.Get(root, "measures") as Dict;
                 if (measures != null)
                     foreach (var pair in measures)
@@ -400,12 +418,48 @@ namespace TabDash
                             Name = pair.Key, Type = type, Folder = folder,
                             Run = Json.Text(m, "run"), Args = Json.Text(m, "args"), Url = Json.Text(m, "url"),
                             FilePath = Json.Text(m, "path"), JsonPath = Json.Text(m, "json"), Pattern = Json.Text(m, "regex"),
-                            Every = (int)Math.Max(Json.Number(m, "every", 60), type == "web" ? 10 : 2)
+                            Every = Seconds(Json.Number(m, "every", 60), type)
                         });
                     }
+                skin.Tappable = Json.Text(root, "click", "refresh") == "refresh"
+                                && (skin.Feeds.Length > 0 || skin.Measures.Count > 0);
             }
             catch (Exception e) { skin.Error = e.Message; }
             return skin;
+        }
+
+        // 0 means once when loaded, then only on a tap.
+        static int Seconds(double every, string type)
+        {
+            return every <= 0 ? int.MaxValue : (int)Math.Max(every, type == "web" ? 10 : 2);
+        }
+
+        // Hands each feed the pace its panels ask for; the quickest timed one wins.
+        static void Pace()
+        {
+            foreach (var feed in Data.Sources)
+            {
+                var asked = loaded.Where(s => s.Every.HasValue && s.Feeds.Contains(feed.Name))
+                                  .Select(s => s.Every.Value).ToList();
+                var timed = asked.Where(e => e > 0).ToList();
+                feed.Chosen = asked.Count == 0 ? (int?)null : timed.Count > 0 ? timed.Min() : 0;
+            }
+        }
+
+        public static IEnumerable<Skin> Tappable { get { return loaded.Where(s => s.Tappable); } }
+
+        // A tap on a panel: read its data now, unless that just happened.
+        public static bool Tap(Skin skin)
+        {
+            bool read = false;
+            foreach (var name in skin.Feeds)
+            {
+                if ((DateTime.UtcNow - Data.Find(name).LastRun).TotalSeconds < 10) continue;
+                Data.Refresh(name);
+                read = true;
+            }
+            foreach (var m in skin.Measures) { m.Due(); read = true; }
+            return read;
         }
 
         public static void Pump()

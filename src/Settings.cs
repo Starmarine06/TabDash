@@ -32,6 +32,8 @@ namespace TabDash
     {
         public bool claude = false;   // reads the local Claude Code sign-in, so it is opt-in
         public bool github = true;
+        public bool notifications = false; // private text on the tablet, so it is opt-in
+        public bool animate = true;
         public bool network = true;   // show the Wi-Fi name and local IP
         public bool autoClose = true; // close when the tab disconnects
         public bool full = true;

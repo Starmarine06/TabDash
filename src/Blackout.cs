@@ -304,9 +304,10 @@ namespace TabDash
 
         void PadButton(string id, int x, int y, int w, int h, string label, int size, int key)
         {
-            bool down = pressed == id;
-            Box(x, y, w, h, down ? Fg : KeyFill, Rule);
-            Write(x + w / 2, y + h / 2, label, size, down ? Bg : Fg, Text_, 0.5f, 0.5f);
+            lighting = id;
+            Box(x, y, w, h, KeyFill, Rule);
+            Write(x + w / 2, y + h / 2, label, size, Fg, Text_, 0.5f, 0.5f);
+            lighting = null;
             Hit(x, y, w, h, () => Press(id, () => PadKey(key)));
         }
     }

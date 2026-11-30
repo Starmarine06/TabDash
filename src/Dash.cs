@@ -23,14 +23,6 @@ using Dict = System.Collections.Generic.Dictionary<string, object>;
 
 namespace TabDash
 {
-    // One thing on screen. The key describes it completely, so only changes get repainted.
-    class Op
-    {
-        public string Key;
-        public RectangleF Bounds;
-        public Action<Graphics> Paint;
-    }
-
     partial class Dash : Form, ICanvas
     {
         const int W = 1280, H = 800;
@@ -38,7 +30,7 @@ namespace TabDash
             Rule = Hex("242424"), KeyFill = Hex("101010");
         static Color Accent = Hex("ff5a36");
         const string Light = "Segoe UI Light", Text_ = "Segoe UI", Bold = "Segoe UI Semibold", Icons = "Segoe MDL2 Assets";
-        static readonly string[] Tabs = { "MEDIA", "MIXER", "APPS", "SYSTEM", "TOOLS", "MACROS", "SETTINGS", "CALENDAR" };
+        static readonly string[] Tabs = { "MEDIA", "MIXER", "APPS", "SYSTEM", "TOOLS", "MACROS", "SETTINGS", "CALENDAR", "ALERTS" };
         static readonly string[] Accents = { "ff5a36", "5aa9ff", "3ecf8e", "f5b942" };
         static readonly int[] Cols = { 32, 450, 868 };
 
@@ -55,7 +47,7 @@ namespace TabDash
         bool? muted;
         int ticks, missing, page;
         float scale = 1, left, top; // the layout is centred on other screen shapes
-        string tab, pressed, armed, toast = "";
+        string tab, armed, toast = "";
         DateTime armedUntil, toastUntil;
         DateTime? focusEnd;
         long idleTime, busyTotal;
@@ -82,6 +74,7 @@ namespace TabDash
             timer.Interval = 1000;
             timer.Tick += delegate { Tick(); };
             timer.Start();
+            frames.Tick += delegate { Frame(); };
             Tick();
         }
 
@@ -146,6 +139,7 @@ namespace TabDash
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             timer.Stop();
+            frames.Stop();
             ScreensOn();
             traffic.Save();
             base.OnFormClosing(e);
@@ -159,7 +153,7 @@ namespace TabDash
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             var clip = g.ClipBounds;
             foreach (var op in ops)
-                if (op.Bounds.IntersectsWith(clip)) op.Paint(g);
+                if (op.Area.IntersectsWith(clip)) PaintOp(g, op);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -178,7 +172,7 @@ namespace TabDash
         RectangleF clip;
         public void Clip(RectangleF area) { clip = area; }
 
-        void Add(string key, RectangleF bounds, Action<Graphics> paint)
+        void Add(string key, RectangleF bounds, Action<Graphics> paint, string content = null)
         {
             var area = clip;
             if (!area.IsEmpty)
@@ -194,18 +188,20 @@ namespace TabDash
                     g.Restore(state);
                 };
                 key += area.ToString();
+                if (content != null) content += area.ToString();
             }
-            next.Add(new Op { Key = key, Bounds = bounds, Paint = paint });
+            next.Add(new Op { Key = key, Bounds = bounds, Paint = paint, Content = content, Button = lighting });
         }
 
         public void Box(float x, float y, float w, float h, Color fill, Color? outline = null)
         {
             var r = new RectangleF(x, y, w, h);
-            Add("box" + r + fill.ToArgb() + outline, RectangleF.Inflate(r, 2, 2), g =>
+            Add("box" + r + fill.ToArgb() + outline + lighting, RectangleF.Inflate(r, 2, 2), g =>
             {
-                using (var b = new SolidBrush(fill)) g.FillRectangle(b, r);
+                var at = Moving && glow > 0 ? RectangleF.Inflate(r, -5 * glow, -5 * glow) : r; // a pressed key sinks
+                using (var b = new SolidBrush(Faded(Mix(fill, Fg, glow)))) g.FillRectangle(b, at);
                 if (outline.HasValue)
-                    using (var p = new Pen(outline.Value)) g.DrawRectangle(p, r.X, r.Y, r.Width, r.Height);
+                    using (var p = new Pen(Faded(outline.Value))) g.DrawRectangle(p, at.X, at.Y, at.Width, at.Height);
             });
         }
 
@@ -218,11 +214,13 @@ namespace TabDash
                 fonts[family + size] = font = new Font(family, size, FontStyle.Regular, GraphicsUnit.Pixel);
             var area = measure.MeasureString(value, font, PointF.Empty, StringFormat.GenericTypographic);
             var at = new PointF(x - area.Width * ax, y - area.Height * ay);
-            Add("text" + at + value + size + family + color.ToArgb(),
+            var content = "text" + at + value + size + family;
+            Add(content + color.ToArgb() + lighting,
                 RectangleF.Inflate(new RectangleF(at, area), 8, 4), g =>
                 {
-                    using (var b = new SolidBrush(color)) g.DrawString(value, font, b, at, StringFormat.GenericTypographic);
-                });
+                    using (var b = new SolidBrush(Faded(glow > 0.45f ? Bg : color)))
+                        g.DrawString(value, font, b, at, StringFormat.GenericTypographic);
+                }, content);
         }
 
         void Bar(float x, float y, float w, double percent, Color color)
@@ -234,20 +232,37 @@ namespace TabDash
         void Render(bool newSample = false)
         {
             next = new List<Op>();
+            lighting = null;
             hits = new List<KeyValuePair<RectangleF, Action>>();
             clip = RectangleF.Empty;
             if (tab == "CALENDAR" && asking == Asking.Nothing) CalendarView(); // takes the whole upper screen
-            else Skins.Draw(this, Collect(), newSample);
+            else if (tab == "ALERTS" && asking == Asking.Nothing) NotificationsView();
+            else
+            {
+                Skins.Draw(this, Collect(), newSample);
+                if (asking == Asking.Nothing) PanelTaps();
+            }
             Deck();
+
+            Animate(ops, next);
 
             // repaint only what appeared, disappeared or changed
             var before = new HashSet<string>(ops.Select(o => o.Key));
             var after = new HashSet<string>(next.Select(o => o.Key));
             var dirty = ops.Where(o => !after.Contains(o.Key)).Concat(next.Where(o => !before.Contains(o.Key))).ToList();
             ops = next;
-            foreach (var op in dirty)
-                Invalidate(Rectangle.Ceiling(new RectangleF(left + op.Bounds.X * scale - 1, top + op.Bounds.Y * scale - 1,
-                    op.Bounds.Width * scale + 2, op.Bounds.Height * scale + 2)));
+            foreach (var op in dirty) Repaint(op.Area);
+            frames.Start(); // stops itself when nothing is moving
+        }
+
+        void PanelTaps()
+        {
+            foreach (var panel in Skins.Tappable)
+            {
+                var skin = panel;
+                Hit(skin.Box.X, skin.Box.Y, skin.Box.Width, skin.Box.Height, () =>
+                    Say(Skins.Tap(skin) ? "Refreshing " + skin.Name + "…" : "Just refreshed", 2));
+            }
         }
 
         // ---- what skins can show
@@ -343,6 +358,7 @@ namespace TabDash
             v.Lists["deadlines"] = deadlines.Select(x => new Dict { { "days", x.Left },
                 { "due", x.Left == 0 ? "today" : x.Left + "d" }, { "what", x.What }, { "urgent", x.Left <= 3 } }).ToList();
             CalendarValues(v);
+            NotificationValues(v);
             return v;
         }
 
@@ -451,10 +467,13 @@ namespace TabDash
                     C("speed", "EC4A", "Speed test", SpeedTest),
                     C("dead", "E710", "Deadlines", () => Actions.Open("notepad.exe", "\"" + Settings.Deadlines + "\"")),
                     C("edit", "E70F", "Edit buttons", () => Actions.Open("notepad.exe", "\"" + Settings.Buttons + "\"")),
+                    C("motion", "E945", "Animations: " + OnOff(Settings.Prefs.animate),
+                      () => { Settings.Prefs.animate = !Settings.Prefs.animate; Settings.SavePrefs(); }, Settings.Prefs.animate),
                     C("window", "E740", "Window / Full", () => { full = Settings.Prefs.full = !full; Settings.SavePrefs(); Place(); }),
                     C("quit", "E8BB", "Quit", Close, false, true) };
             if (tab == "SETTINGS") return SettingChoices();
             if (tab == "CALENDAR") return CalendarChoices();
+            if (tab == "ALERTS") return NotificationChoices();
             var group = tab.ToLowerInvariant();
             return config[group].Select((b, i) => C(group + i, b.icon ?? "E768", b.label, () => Say(Actions.Run(b), 3))).ToList();
         }
@@ -466,10 +485,12 @@ namespace TabDash
         {
             return C("set-" + id, icon, label, () =>
             {
+                bool claude = Settings.Prefs.claude;
                 change();
                 Settings.SavePrefs();
                 ApplyAccent();
                 Data.Refresh();
+                if (claude != Settings.Prefs.claude) Data.Refresh("claude"); // fill or clear the panel now
             }, lit);
         }
 
@@ -520,13 +541,11 @@ namespace TabDash
             hits.Add(new KeyValuePair<RectangleF, Action>(new RectangleF(x, y, w, h), act));
         }
 
-        // Flash the pressed key, then run it.
+        // Flash the pressed key (see Motion.cs), then run it.
         void Press(string id, Action act)
         {
             pressed = id;
-            var release = new System.Windows.Forms.Timer { Interval = 180 };
-            release.Tick += delegate { release.Dispose(); pressed = null; if (!IsDisposed) Render(); };
-            release.Start();
+            pressedAt = clock.ElapsedMilliseconds;
             try { act(); }
             catch (Exception e) { Say("Failed: " + e.Message, 6); }
         }
@@ -549,11 +568,11 @@ namespace TabDash
             for (int i = 0; i < Tabs.Length; i++)
             {
                 var name = Tabs[i];
-                int x = 32 + i * 130;
+                int x = 32 + i * 116;
                 bool on = name == tab;
-                Write(x + 59, 588, name, 15, on ? Fg : Dim, Bold, 0.5f, 0.5f);
-                if (on) Box(x + 24, 608, 70, 3, Accent);
-                Hit(x, 566, 118, 48, () => { tab = Settings.Prefs.tab = name; armed = null; Settings.SavePrefs(); });
+                Write(x + 52, 588, name, 15, on ? Fg : Dim, Bold, 0.5f, 0.5f);
+                if (on) Underline(x + 17, 608, 70);
+                Hit(x, 566, 104, 48, () => { tab = Settings.Prefs.tab = name; armed = null; Settings.SavePrefs(); });
             }
             if (tab == "MIXER") { Mixer(); return; }
             var choices = Choices();
@@ -562,23 +581,26 @@ namespace TabDash
             {
                 var c = choices[i];
                 int x = 32 + i % 6 * 204, y = 622 + i / 6 * 86;
-                bool waiting = armed == c.Id && DateTime.Now < armedUntil, down = pressed == c.Id;
-                var fill = down ? Fg : c.Lit || waiting ? Accent : KeyFill;
-                var ink = down || c.Lit || waiting ? Bg : Fg;
+                bool waiting = armed == c.Id && DateTime.Now < armedUntil;
+                var fill = c.Lit || waiting ? Accent : KeyFill;
+                var ink = c.Lit || waiting ? Bg : Fg;
+                lighting = c.Id;
                 Box(x, y, 192, tall, fill, Rule);
                 int code;
                 if (!int.TryParse(c.Icon, NumberStyles.HexNumber, null, out code)) code = 0xE768;
                 Write(x + 96, y + tall / 2 - 11, ((char)code).ToString(), 26, ink, Icons, 0.5f, 0.5f);
                 Write(x + 96, y + tall / 2 + 20, waiting ? "Tap again" : Clip(c.Label, 20), 14, ink, Text_, 0.5f, 0.5f);
                 Hit(x, y, 192, tall, () => Fire(c));
+                lighting = null;
             }
         }
 
         void MixKey(string id, int x, int y, int w, int h, string label, int size, Action act, Color? fill = null)
         {
-            bool down = pressed == id;
-            Box(x, y, w, h, down ? Fg : fill ?? KeyFill, Rule);
-            Write(x + w / 2, y + h / 2, label, size, down ? Bg : Fg, Text_, 0.5f, 0.5f);
+            lighting = id;
+            Box(x, y, w, h, fill ?? KeyFill, Rule);
+            Write(x + w / 2, y + h / 2, label, size, Fg, Text_, 0.5f, 0.5f);
+            lighting = null;
             Hit(x, y, w, h, () => Press(id, act));
         }
 

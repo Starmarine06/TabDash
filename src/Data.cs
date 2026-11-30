@@ -31,23 +31,46 @@ namespace TabDash
 
     static class Data
     {
-        public static volatile string Link, Ssid, Signal, ClaudeError, GitHubError, CalendarError;
+        public static volatile string Link, Ssid, Signal, ClaudeError, GitHubError, CalendarError, NotificationError;
+        public static volatile List<Notice> Notices;
         public static volatile Usage Claude;
         public static volatile GitHub Hub;
         public static volatile SystemInfo System;
         public static volatile List<KeyValuePair<string, long>> Apps;
         public static volatile List<Deadline> Deadlines;
         public static readonly List<double> Pings = new List<double>(); // -1 means failed
-        static readonly List<AutoResetEvent> Wakers = new List<AutoResetEvent>();
-
-        static void Every(int seconds, Action work, Action<string> status)
+        // One built-in feed and how often it is read. A skin's "every" overrides the usual pace.
+        public class Source
         {
-            var wake = new AutoResetEvent(false);
-            Wakers.Add(wake);
+            public string Name;
+            public int Usual, Least;    // seconds; Usual applies unless a skin says otherwise
+            public int? Chosen;         // from a skin; 0 means only when asked
+            public DateTime LastRun;
+            public readonly AutoResetEvent Wake = new AutoResetEvent(false);
+
+            public int Seconds
+            {
+                get { var c = Chosen; return c == null ? Usual : c.Value <= 0 ? 0 : Math.Max(c.Value, Least); }
+            }
+        }
+
+        static Source Feed(string name, int usual, int least) { return new Source { Name = name, Usual = usual, Least = least }; }
+
+        public static readonly Source[] Sources = {
+            Feed("link", 15, 5), Feed("ping", 5, 2), Feed("wifi", 30, 5), Feed("system", 5, 2), Feed("apps", 15, 5),
+            Feed("claude", 3600, 300), // asks Anthropic, so hourly unless the panel is tapped
+            Feed("github", 300, 60), Feed("deadlines", 30, 5), Feed("calendar", 300, 60), Feed("notifications", 5, 2) };
+
+        public static Source Find(string name) { return Array.Find(Sources, x => x.Name == name); }
+
+        static void Every(string name, Action work, Action<string> status)
+        {
+            var source = Find(name);
             var thread = new Thread(() =>
             {
                 while (true)
                 {
+                    source.LastRun = DateTime.UtcNow;
                     try { work(); if (status != null) status(null); }
                     catch (Exception e) // keep the last good value, record why
                     {
@@ -57,26 +80,39 @@ namespace TabDash
                             status(e is UnauthorizedAccessException ? "expired"
                                 : http != null ? "HTTP " + (int)http.StatusCode : e.GetType().Name);
                     }
-                    wake.WaitOne(seconds * 1000);
+                    // checked every second, so a changed pace applies without an extra read
+                    while (!source.Wake.WaitOne(1000))
+                    {
+                        int seconds = source.Seconds;
+                        if (seconds > 0 && (DateTime.UtcNow - source.LastRun).TotalSeconds >= seconds) break;
+                    }
                 }
             });
             thread.IsBackground = true;
             thread.Start();
         }
 
-        public static void Refresh() { foreach (var w in Wakers) w.Set(); }
+        // Everything but Claude, which only follows its own timer and a tap on its panel.
+        public static void Refresh() { foreach (var x in Sources) if (x.Name != "claude") x.Wake.Set(); }
+
+        public static void Refresh(string name)
+        {
+            var source = Find(name);
+            if (source != null) source.Wake.Set();
+        }
 
         public static void Start()
         {
-            Every(15, CheckLink, null);
-            Every(5, Ping, null);
-            Every(30, Wifi, null);
-            Every(5, ReadSystem, null);
-            Every(15, ReadApps, null);
-            Every(300, ReadClaude, e => ClaudeError = e);
-            Every(300, ReadGitHub, e => GitHubError = e);
-            Every(30, ReadDeadlines, null);
-            Every(300, Diary.Read, e => CalendarError = e);
+            Every("link", CheckLink, null);
+            Every("ping", Ping, null);
+            Every("wifi", Wifi, null);
+            Every("system", ReadSystem, null);
+            Every("apps", ReadApps, null);
+            Every("claude", ReadClaude, e => ClaudeError = e);
+            Every("github", ReadGitHub, e => GitHubError = e);
+            Every("deadlines", ReadDeadlines, null);
+            Every("calendar", Diary.Read, e => CalendarError = e);
+            Every("notifications", Toasts.Read, e => NotificationError = e);
         }
 
         // online / portal (a login page is intercepting) / offline
