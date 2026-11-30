@@ -60,6 +60,7 @@ namespace TabDash
                 Settings.Create();
                 Backlight.Restore(); // in case screens off ended with a crash or a restart
                 Skins.WriteDefaults();
+                Skins.Upgrade();
                 Skins.Reload(true);
                 Data.Start();
                 Application.EnableVisualStyles();

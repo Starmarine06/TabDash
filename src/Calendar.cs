@@ -1,0 +1,524 @@
+// Calendar: reads private iCal links (Google Calendar's "secret address"), read only.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows.Forms;
+
+namespace TabDash
+{
+    // One thing in the diary, as it happens on this PC's clock.
+    class Occurrence
+    {
+        public DateTime Start, End;
+        public bool AllDay;
+        public string Title, Where;
+
+        public bool On(DateTime day) { return Start < day.AddDays(1) && (End > day || Start >= day); }
+    }
+
+    class CalendarEvent
+    {
+        public string Uid = "", Title = "(no title)", Where = "", Rule;
+        public DateTime Start;          // wall clock time in Zone
+        public TimeSpan Length;
+        public bool AllDay, Cancelled;
+        public TimeZoneInfo Zone = TimeZoneInfo.Local;
+        public DateTime? Replaces;      // UTC instant of the repeat this entry overrides
+        public readonly HashSet<DateTime> Skipped = new HashSet<DateTime>();
+
+        public DateTime Instant(DateTime wall)
+        {
+            if (AllDay) return wall;
+            if (Zone.IsInvalidTime(wall)) wall = wall.AddHours(1); // inside a daylight saving gap
+            return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(wall, DateTimeKind.Unspecified), Zone);
+        }
+    }
+
+    static class ICal
+    {
+        [DllImport("icu.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        static extern int ucal_getWindowsTimeZoneID(string id, int length, StringBuilder result, int capacity, ref int status);
+
+        // Calendar files name zones like "Asia/Kolkata"; Windows has its own names.
+        static TimeZoneInfo Zone(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return TimeZoneInfo.Local;
+            try { return TimeZoneInfo.FindSystemTimeZoneById(name); }
+            catch (TimeZoneNotFoundException) { }
+            try
+            {
+                var result = new StringBuilder(128);
+                int status = 0;
+                if (ucal_getWindowsTimeZoneID(name, name.Length, result, result.Capacity, ref status) > 0 && status <= 0)
+                    return TimeZoneInfo.FindSystemTimeZoneById(result.ToString());
+            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+            catch (TimeZoneNotFoundException) { }
+            return TimeZoneInfo.Local;
+        }
+
+        static string Plain(string value)
+        {
+            return value.Replace("\\n", " ").Replace("\\N", " ").Replace("\\,", ",").Replace("\\;", ";").Replace("\\\\", "\\");
+        }
+
+        static bool Time(string value, string parameters, out DateTime time, out bool allDay, out TimeZoneInfo zone)
+        {
+            allDay = value.Length == 8;
+            zone = TimeZoneInfo.Local;
+            if (value.EndsWith("Z")) zone = TimeZoneInfo.Utc;
+            else
+            {
+                int at = parameters.IndexOf("TZID=", StringComparison.OrdinalIgnoreCase);
+                if (at >= 0) zone = Zone(parameters.Substring(at + 5).Split(';')[0].Trim('"'));
+            }
+            return DateTime.TryParseExact(value.TrimEnd('Z'), allDay ? "yyyyMMdd" : "yyyyMMdd'T'HHmmss",
+                                          CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+        }
+
+        public static List<CalendarEvent> Parse(string text)
+        {
+            if (!text.Contains("BEGIN:VCALENDAR")) throw new InvalidDataException("not a calendar");
+            var lines = text.Replace("\r\n", "\n").Replace("\n ", "").Replace("\n\t", "").Split('\n');
+            var events = new List<CalendarEvent>();
+            CalendarEvent current = null;
+            DateTime end = DateTime.MinValue;
+            TimeSpan duration = TimeSpan.Zero;
+            var skipped = new List<string[]>();
+            string replaces = null, replacesParameters = null;
+            int nested = 0; // reminders live inside events and have their own fields
+            foreach (var line in lines)
+            {
+                if (line == "BEGIN:VEVENT")
+                {
+                    current = new CalendarEvent();
+                    end = DateTime.MinValue;
+                    duration = TimeSpan.Zero;
+                    skipped.Clear();
+                    replaces = null;
+                    continue;
+                }
+                if (current == null) continue;
+                if (line.StartsWith("BEGIN:")) { nested++; continue; }
+                if (line.StartsWith("END:") && nested > 0) { nested--; continue; }
+                if (nested > 0) continue;
+
+                if (line == "END:VEVENT")
+                {
+                    if (current.Start != DateTime.MinValue)
+                    {
+                        current.Length = end != DateTime.MinValue ? end - current.Start
+                            : duration != TimeSpan.Zero ? duration
+                            : current.AllDay ? TimeSpan.FromDays(1) : TimeSpan.Zero;
+                        foreach (var skip in skipped)
+                        {
+                            DateTime t; bool d; TimeZoneInfo z;
+                            if (Time(skip[0], skip[1], out t, out d, out z)) current.Skipped.Add(Utc(t, d, z));
+                        }
+                        if (replaces != null)
+                        {
+                            DateTime t; bool d; TimeZoneInfo z;
+                            if (Time(replaces, replacesParameters, out t, out d, out z)) current.Replaces = Utc(t, d, z);
+                        }
+                        events.Add(current);
+                    }
+                    current = null;
+                    continue;
+                }
+
+                // NAME;PARAM=x:value, where quoted parameters may contain colons
+                int colon = -1;
+                bool quoted = false;
+                for (int i = 0; i < line.Length && colon < 0; i++)
+                {
+                    if (line[i] == '"') quoted = !quoted;
+                    else if (line[i] == ':' && !quoted) colon = i;
+                }
+                if (colon < 0) continue;
+                var head = line.Substring(0, colon);
+                var value = line.Substring(colon + 1);
+                int semi = head.IndexOf(';');
+                var name = (semi < 0 ? head : head.Substring(0, semi)).ToUpperInvariant();
+                var parameters = semi < 0 ? "" : head.Substring(semi + 1);
+
+                DateTime time; bool allDay; TimeZoneInfo zone;
+                switch (name)
+                {
+                    case "UID": current.Uid = value; break;
+                    case "SUMMARY": current.Title = Plain(value); break;
+                    case "LOCATION": current.Where = Plain(value); break;
+                    case "STATUS": current.Cancelled = value == "CANCELLED"; break;
+                    case "RRULE": current.Rule = value; break;
+                    case "DTSTART":
+                        if (Time(value, parameters, out time, out allDay, out zone))
+                        {
+                            current.Start = time;
+                            current.AllDay = allDay;
+                            current.Zone = zone;
+                        }
+                        break;
+                    case "DTEND":
+                        if (Time(value, parameters, out time, out allDay, out zone))
+                            end = allDay || zone.Id == current.Zone.Id ? time
+                                : TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(time, DateTimeKind.Unspecified), zone, current.Zone);
+                        break;
+                    case "DURATION":
+                        try { duration = System.Xml.XmlConvert.ToTimeSpan(value); }
+                        catch (FormatException) { }
+                        break;
+                    case "EXDATE":
+                        foreach (var one in value.Split(',')) skipped.Add(new[] { one, parameters });
+                        break;
+                    case "RECURRENCE-ID": replaces = value; replacesParameters = parameters; break;
+                }
+            }
+            return events;
+        }
+
+        static DateTime Utc(DateTime wall, bool allDay, TimeZoneInfo zone)
+        {
+            return new CalendarEvent { AllDay = allDay, Zone = zone }.Instant(wall);
+        }
+
+        // Everything that touches [from, to), in local time.
+        public static List<Occurrence> Between(List<CalendarEvent> events, DateTime from, DateTime to)
+        {
+            var overridden = new HashSet<string>(events.Where(e => e.Replaces.HasValue)
+                .Select(e => e.Uid + "|" + e.Replaces.Value.Ticks));
+            var found = new List<Occurrence>();
+            foreach (var e in events)
+            {
+                if (e.Cancelled) continue;
+                var starts = e.Rule == null ? new[] { e.Start } : Repeats(e, to.AddDays(2));
+                foreach (var wall in starts)
+                {
+                    var instant = e.Instant(wall);
+                    if (e.Rule != null && (e.Skipped.Contains(instant) || overridden.Contains(e.Uid + "|" + instant.Ticks)))
+                        continue;
+                    var start = e.AllDay ? wall : instant.ToLocalTime();
+                    var finish = start + e.Length;
+                    if (start >= to || (finish <= from && start < from)) continue;
+                    found.Add(new Occurrence { Start = start, End = finish, AllDay = e.AllDay, Title = e.Title, Where = e.Where });
+                }
+            }
+            return found.OrderBy(o => o.Start).ThenBy(o => !o.AllDay).ThenBy(o => o.Title).ToList();
+        }
+
+        static DayOfWeek Day(string code)
+        {
+            return (DayOfWeek)Array.IndexOf(new[] { "SU", "MO", "TU", "WE", "TH", "FR", "SA" }, code);
+        }
+
+        // Wall clock start of every repeat up to `limit`.
+        static IEnumerable<DateTime> Repeats(CalendarEvent e, DateTime limit)
+        {
+            var rule = e.Rule.Split(';').Select(p => p.Split('=')).Where(p => p.Length == 2)
+                        .ToDictionary(p => p[0].ToUpperInvariant(), p => p[1].ToUpperInvariant());
+            Func<string, string[]> list = key => rule.ContainsKey(key) ? rule[key].Split(',') : new string[0];
+            Func<string, int[]> numbers = key => list(key).Select(int.Parse).ToArray();
+
+            string freq = rule.ContainsKey("FREQ") ? rule["FREQ"] : "";
+            int interval = rule.ContainsKey("INTERVAL") ? Math.Max(int.Parse(rule["INTERVAL"]), 1) : 1;
+            int count = rule.ContainsKey("COUNT") ? int.Parse(rule["COUNT"]) : int.MaxValue;
+            DateTime until = DateTime.MaxValue;
+            bool untilAllDay; TimeZoneInfo untilZone; DateTime parsed;
+            if (rule.ContainsKey("UNTIL") && Time(rule["UNTIL"], "", out parsed, out untilAllDay, out untilZone))
+                until = untilAllDay ? parsed.AddDays(1).AddTicks(-1)
+                    : untilZone.Id == TimeZoneInfo.Utc.Id ? TimeZoneInfo.ConvertTimeFromUtc(parsed, e.Zone) : parsed;
+
+            var byDay = list("BYDAY");
+            var monthDays = numbers("BYMONTHDAY");
+            var months = numbers("BYMONTH");
+            var positions = numbers("BYSETPOS");
+            var first = e.Start;
+            var clock = first.TimeOfDay;
+            var weekStart = Day(rule.ContainsKey("WKST") ? rule["WKST"] : "MO");
+            int made = 0;
+
+            for (int n = 0; n < 20000; n++)
+            {
+                var days = new List<DateTime>();
+                DateTime period;
+                if (freq == "DAILY")
+                {
+                    period = first.Date.AddDays((double)n * interval);
+                    if (byDay.Length == 0 || byDay.Any(d => Day(d) == period.DayOfWeek)) days.Add(period);
+                }
+                else if (freq == "WEEKLY")
+                {
+                    period = first.Date.AddDays(-(((int)first.DayOfWeek - (int)weekStart + 7) % 7) + 7.0 * n * interval);
+                    var wanted = byDay.Length > 0 ? byDay.Select(Day).ToArray() : new[] { first.DayOfWeek };
+                    days.AddRange(wanted.Select(d => period.AddDays(((int)d - (int)weekStart + 7) % 7)));
+                }
+                else if (freq == "MONTHLY")
+                {
+                    period = new DateTime(first.Year, first.Month, 1).AddMonths(n * interval);
+                    days.AddRange(InMonth(period, byDay, monthDays, first.Day));
+                }
+                else if (freq == "YEARLY")
+                {
+                    int year = first.Year + n * interval;
+                    if (year > 9998) yield break;
+                    period = new DateTime(year, 1, 1);
+                    foreach (var month in months.Length > 0 ? months : new[] { first.Month })
+                        days.AddRange(InMonth(new DateTime(year, month, 1), byDay, monthDays, first.Day));
+                }
+                else
+                {
+                    yield return first;
+                    yield break;
+                }
+                if (period > limit) yield break;
+
+                days.Sort();
+                if (positions.Length > 0)
+                    days = positions.Select(p => p > 0 ? p - 1 : days.Count + p).Where(i => i >= 0 && i < days.Count)
+                                    .Select(i => days[i]).OrderBy(d => d).ToList();
+                foreach (var day in days)
+                {
+                    var wall = day + clock;
+                    if (wall < first) continue;
+                    if (wall > until || made >= count) yield break;
+                    made++;
+                    yield return wall;
+                }
+            }
+        }
+
+        // BYDAY (optionally "2TU" or "-1FR"), BYMONTHDAY (negative counts from the end) or the start's day.
+        static IEnumerable<DateTime> InMonth(DateTime month, string[] byDay, int[] monthDays, int startDay)
+        {
+            int length = DateTime.DaysInMonth(month.Year, month.Month);
+            var all = Enumerable.Range(0, length).Select(i => month.AddDays(i)).ToList();
+            if (byDay.Length > 0)
+            {
+                foreach (var code in byDay)
+                {
+                    var weekday = Day(code.Substring(code.Length - 2));
+                    var matching = all.Where(d => d.DayOfWeek == weekday).ToList();
+                    if (code.Length == 2)
+                    {
+                        foreach (var d in matching.Where(d => monthDays.Length == 0 || monthDays.Contains(d.Day))) yield return d;
+                        continue;
+                    }
+                    int which = int.Parse(code.Substring(0, code.Length - 2));
+                    int index = which > 0 ? which - 1 : matching.Count + which;
+                    if (index >= 0 && index < matching.Count) yield return matching[index];
+                }
+                yield break;
+            }
+            foreach (var number in monthDays.Length > 0 ? monthDays : new[] { startDay })
+            {
+                int day = number > 0 ? number : length + number + 1;
+                if (day >= 1 && day <= length) yield return month.AddDays(day - 1);
+            }
+        }
+    }
+
+    // The saved links, encrypted for this Windows user, and what they currently hold.
+    static class Diary
+    {
+        static volatile List<CalendarEvent> events = new List<CalendarEvent>();
+        static volatile int version;
+        static readonly Dictionary<string, List<Occurrence>> cache = new Dictionary<string, List<Occurrence>>();
+        static int cachedVersion = -1;
+        public static DateTime ReadAt;
+
+        public static int Links { get { return Settings.Prefs.calendars.Count; } }
+
+        // Accepts an https address ending in .ics. Returns a message for the screen.
+        public static string Add(string link)
+        {
+            link = (link ?? "").Trim();
+            Uri address;
+            if (!Uri.TryCreate(link, UriKind.Absolute, out address) || address.Scheme != Uri.UriSchemeHttps
+                || !address.AbsolutePath.EndsWith(".ics", StringComparison.OrdinalIgnoreCase))
+                return "Copy the secret iCal address first (it ends in .ics)";
+            if (Urls().Contains(link)) return "That calendar is already added";
+            var sealedBytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(link), null, DataProtectionScope.CurrentUser);
+            Settings.Prefs.calendars.Add(Convert.ToBase64String(sealedBytes));
+            Settings.SavePrefs();
+            return "Calendar added, loading";
+        }
+
+        public static void Clear()
+        {
+            Settings.Prefs.calendars.Clear();
+            Settings.SavePrefs();
+            events = new List<CalendarEvent>();
+            version++;
+        }
+
+        static List<string> Urls()
+        {
+            var urls = new List<string>();
+            foreach (var stored in Settings.Prefs.calendars.ToArray())
+            {
+                try
+                {
+                    urls.Add(Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), null,
+                                                                             DataProtectionScope.CurrentUser)));
+                }
+                catch (CryptographicException) { } // saved by another Windows account
+            }
+            return urls;
+        }
+
+        // Runs on a background thread. A failure keeps what was loaded before.
+        public static void Read()
+        {
+            var all = new List<CalendarEvent>();
+            var urls = Urls();
+            for (int i = 0; i < urls.Count; i++)
+            {
+                var request = (HttpWebRequest)WebRequest.Create(urls[i]);
+                request.UserAgent = "tabdash/1.3";
+                request.Timeout = request.ReadWriteTimeout = 20000;
+                using (var response = request.GetResponse())
+                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                {
+                    var parsed = ICal.Parse(reader.ReadToEnd());
+                    foreach (var e in parsed) e.Uid = i + ":" + e.Uid;
+                    all.AddRange(parsed);
+                }
+            }
+            events = all;
+            ReadAt = DateTime.Now;
+            version++;
+        }
+
+        // Calendar events plus the deadlines file, as all day entries.
+        public static List<Occurrence> Between(DateTime from, DateTime to)
+        {
+            if (cachedVersion != version) { cache.Clear(); cachedVersion = version; }
+            var key = from.Ticks + "-" + to.Ticks;
+            List<Occurrence> found;
+            if (!cache.TryGetValue(key, out found))
+            {
+                try { found = ICal.Between(events, from, to); }
+                catch (Exception) { found = new List<Occurrence>(); } // a rule this reader cannot follow
+                if (cache.Count > 20) cache.Clear();
+                cache[key] = found;
+            }
+            var deadlines = (Data.Deadlines ?? new List<Deadline>())
+                .Select(d => new Occurrence { Start = DateTime.Today.AddDays(d.Left), End = DateTime.Today.AddDays(d.Left + 1),
+                                              AllDay = true, Title = d.What, Where = "deadline" })
+                .Where(o => o.Start >= from && o.Start < to);
+            return found.Concat(deadlines).OrderBy(o => o.Start).ThenBy(o => !o.AllDay).ToList();
+        }
+
+        // Short label for when something happens: Now, 14:00, Tomorrow, Fri 09:00, 12 Dec.
+        public static string When(Occurrence o, DateTime now)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            if (!o.AllDay && o.Start <= now && o.End > now) return "Now";
+            int days = (o.Start.Date - now.Date).Days;
+            if (o.AllDay) return days <= 0 ? "Today" : days == 1 ? "Tomorrow" : days < 7 ? o.Start.ToString("ddd", culture)
+                                                                                : o.Start.ToString("d MMM", culture);
+            return days == 0 ? o.Start.ToString("HH:mm", culture)
+                 : days < 7 ? o.Start.ToString("ddd HH:mm", culture) : o.Start.ToString("d MMM", culture);
+        }
+    }
+
+    // The full screen month view and its buttons.
+    partial class Dash
+    {
+        DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        DateTime? picked; // null shows what is coming up
+
+        // What the dashboard skin shows.
+        static void CalendarValues(Values v)
+        {
+            var now = DateTime.Now;
+            var next = Diary.Between(now.Date, now.Date.AddDays(60)).Where(o => o.AllDay || o.End > now || o.Start >= now)
+                            .Take(8).ToList();
+            v.Single["calendar.linked"] = Diary.Links > 0;
+            v.Single["calendar.any"] = next.Count > 0;
+            v.Single["calendar.status"] = Data.CalendarError != null ? "Can't refresh (" + Data.CalendarError + ")"
+                : Diary.Links == 0 ? "Add your link under CALENDAR" : "";
+            v.Single["calendar.error"] = Data.CalendarError != null;
+            v.Lists["calendar"] = next.Select(o => new Dictionary<string, object> {
+                { "when", Diary.When(o, now) }, { "title", o.Title }, { "where", o.Where },
+                { "soon", !o.AllDay && o.Start <= now.AddMinutes(15) && o.End > now } }).ToList();
+        }
+
+        void CalendarView()
+        {
+            var culture = CultureInfo.InvariantCulture;
+            var today = DateTime.Today;
+            Write(32, 16, month.ToString("MMMM yyyy", culture), 40, Fg, Light);
+            Write(1248, 24, DateTime.Now.ToString("HH:mm", culture), 34, Fg, Light, 1);
+
+            // weeks start on Monday
+            var first = month.AddDays(-(((int)month.DayOfWeek + 6) % 7));
+            var shown = Diary.Between(first, first.AddDays(42));
+            for (int i = 0; i < 7; i++)
+                Write(32 + i * 112 + 8, 84, first.AddDays(i).ToString("ddd", culture).ToUpperInvariant(), 13, Dim, Bold);
+            for (int i = 0; i < 42; i++)
+            {
+                var day = first.AddDays(i);
+                int x = 32 + i % 7 * 112, y = 106 + i / 7 * 75;
+                bool inMonth = day.Month == month.Month, isToday = day == today, isPicked = picked == day;
+                Box(x, y, 108, 71, isPicked ? KeyFill : Bg, isPicked ? Fg : isToday ? Accent : Rule);
+                Write(x + 8, y + 3, day.Day.ToString(), 18, isToday ? Accent : inMonth ? Fg : Faint, isToday ? Bold : Text_);
+                var here = shown.Where(o => o.On(day)).ToList();
+                for (int n = 0; n < Math.Min(here.Count, 2); n++)
+                    Write(x + 8, y + 31 + n * 18, Clip(here[n].Title, 15), 12, inMonth ? Dim : Faint);
+                if (here.Count > 2) Write(x + 100, y + 5, "+" + (here.Count - 2), 12, Accent, Text_, 1);
+                var chosen = day;
+                Hit(x, y, 108, 71, () => picked = picked == chosen ? (DateTime?)null : chosen);
+            }
+
+            Box(828, 84, 1, 470, Rule);
+            var now = DateTime.Now;
+            var list = picked.HasValue
+                ? Diary.Between(picked.Value, picked.Value.AddDays(1))
+                : Diary.Between(today, today.AddDays(60)).Where(o => o.AllDay || o.End > now || o.Start >= now).ToList();
+            Write(852, 82, picked.HasValue ? picked.Value.ToString("dddd d MMMM", culture).ToUpperInvariant() : "COMING UP",
+                  13, Dim, Bold);
+            for (int i = 0; i < Math.Min(list.Count, 7); i++)
+            {
+                var o = list[i];
+                int y = 108 + i * 62;
+                var when = picked.HasValue
+                    ? (o.AllDay ? "All day" : o.Start.ToString("HH:mm", culture) + " – " + o.End.ToString("HH:mm", culture))
+                    : Diary.When(o, now) + (o.AllDay ? "" : "  ·  until " + o.End.ToString("HH:mm", culture));
+                bool soon = !o.AllDay && o.Start <= now.AddMinutes(15) && o.End > now;
+                Write(852, y, when, 13, soon ? Accent : Dim, Bold);
+                Write(852, y + 17, Clip(o.Title, 36), 18, Fg);
+                Write(852, y + 40, Clip(o.Where, 48), 12, Faint);
+            }
+            if (list.Count == 0) Write(852, 108, "Nothing here.", 16, Faint);
+            if (list.Count > 7) Write(1248, 82, "+" + (list.Count - 7) + " more", 13, Dim, Text_, 1);
+
+            var status = Data.CalendarError != null ? "Can't refresh (" + Data.CalendarError + ")"
+                : Diary.Links == 0 ? "No calendar linked. Copy your secret iCal address, then tap Paste link."
+                : Diary.ReadAt == DateTime.MinValue ? "Loading…" : "Updated " + Diary.ReadAt.ToString("HH:mm", culture);
+            Write(1248, 66, status, 12, Data.CalendarError != null ? Accent : Dim, Text_, 1);
+        }
+
+        List<Choice> CalendarChoices()
+        {
+            return new List<Choice> {
+                C("cal-prev", "E76B", "Previous month", () => { month = month.AddMonths(-1); picked = null; }),
+                C("cal-today", "E787", "Today", () => { month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); picked = null; }),
+                C("cal-next", "E76C", "Next month", () => { month = month.AddMonths(1); picked = null; }),
+                C("cal-open", "E774", "Open Google", () => Actions.Open("https://calendar.google.com", "")),
+                C("cal-paste", "E77F", "Paste link", () =>
+                {
+                    Say(Diary.Add(Clipboard.ContainsText() ? Clipboard.GetText() : ""), 6);
+                    Data.Refresh();
+                }),
+                C("cal-refresh", "E72C", "Refresh", () => Data.Refresh()),
+                C("cal-clear", "E74D", "Remove links", () => { Diary.Clear(); Say("Calendar links removed", 4); }, false, true) };
+        }
+    }
+}

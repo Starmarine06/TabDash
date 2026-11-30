@@ -38,7 +38,7 @@ namespace TabDash
             Rule = Hex("242424"), KeyFill = Hex("101010");
         static Color Accent = Hex("ff5a36");
         const string Light = "Segoe UI Light", Text_ = "Segoe UI", Bold = "Segoe UI Semibold", Icons = "Segoe MDL2 Assets";
-        static readonly string[] Tabs = { "MEDIA", "MIXER", "APPS", "SYSTEM", "TOOLS", "MACROS", "SETTINGS" };
+        static readonly string[] Tabs = { "MEDIA", "MIXER", "APPS", "SYSTEM", "TOOLS", "MACROS", "SETTINGS", "CALENDAR" };
         static readonly string[] Accents = { "ff5a36", "5aa9ff", "3ecf8e", "f5b942" };
         static readonly int[] Cols = { 32, 450, 868 };
 
@@ -236,7 +236,8 @@ namespace TabDash
             next = new List<Op>();
             hits = new List<KeyValuePair<RectangleF, Action>>();
             clip = RectangleF.Empty;
-            Skins.Draw(this, Collect(), newSample);
+            if (tab == "CALENDAR" && asking == Asking.Nothing) CalendarView(); // takes the whole upper screen
+            else Skins.Draw(this, Collect(), newSample);
             Deck();
 
             // repaint only what appeared, disappeared or changed
@@ -341,6 +342,7 @@ namespace TabDash
             s["deadlines.any"] = deadlines.Count > 0;
             v.Lists["deadlines"] = deadlines.Select(x => new Dict { { "days", x.Left },
                 { "due", x.Left == 0 ? "today" : x.Left + "d" }, { "what", x.What }, { "urgent", x.Left <= 3 } }).ToList();
+            CalendarValues(v);
             return v;
         }
 
@@ -452,6 +454,7 @@ namespace TabDash
                     C("window", "E740", "Window / Full", () => { full = Settings.Prefs.full = !full; Settings.SavePrefs(); Place(); }),
                     C("quit", "E8BB", "Quit", Close, false, true) };
             if (tab == "SETTINGS") return SettingChoices();
+            if (tab == "CALENDAR") return CalendarChoices();
             var group = tab.ToLowerInvariant();
             return config[group].Select((b, i) => C(group + i, b.icon ?? "E768", b.label, () => Say(Actions.Run(b), 3))).ToList();
         }
@@ -499,12 +502,11 @@ namespace TabDash
                 Setting("accent", "E790", "Accent colour", false, () => p.accent = After(Accents, p.accent)),
                 Setting("focus", "E916", "Focus: " + p.focus + " min", false,
                         () => p.focus = After(new[] { 15, 25, 45, 60 }, p.focus)),
-                C("set-skins", "E771", "Skins folder", () => Actions.Open(Skins.Folder, "")),
                 C("set-layout", "E70F", "Edit layout", () => Actions.Open("notepad.exe", "\"" + Skins.Layout + "\"")),
                 C("set-reset", "E72C", "Reset skins", () => { Skins.Reset(); Skins.Reload(true); Say("Old skins moved to a backup folder", 6); },
                   false, true),
                 C("set-pin", "E72E", Pin.IsSet ? "Change PIN" : "Set PIN", ChangePin),
-                C("set-folder", "E838", "Settings folder", () => Actions.Open(Settings.Folder, "")) };
+                C("set-folder", "E838", "Open folder", () => Actions.Open(Settings.Folder, "")) };
         }
 
         static void ApplyAccent()

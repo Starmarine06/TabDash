@@ -104,6 +104,7 @@ PowerShell is heavy to start, so give it a long `every`.
 | Claude | `claude.on`, `claude.5h`, `claude.5h.reset`, `claude.week`, `claude.week.reset`, `claude.opus`, `claude.sonnet`, `claude.extra`, `claude.plan`, `claude.status`, `claude.error` |
 | GitHub | `github.on`, `github.ready`, `github.unread`, `github.prs`, `github.review`, `github.status`, `github.error` |
 | Deadlines | `deadlines.any` |
+| Calendar | `calendar.linked`, `calendar.any`, `calendar.status`, `calendar.error` |
 
 | List source | Row fields |
 |---|---|
@@ -111,3 +112,4 @@ PowerShell is heavy to start, so give it a long `every`.
 | `disks` | `name`, `free` (GB), `percent` |
 | `github` | `text` |
 | `deadlines` | `days`, `due`, `what`, `urgent` |
+| `calendar` | `when`, `title`, `where`, `soon` |

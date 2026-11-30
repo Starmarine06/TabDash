@@ -1,4 +1,4 @@
-// The skin engine: layout.json places skins, each skins\<name>\skin.json describes what to draw.
+﻿// The skin engine: layout.json places skins, each skins\<name>\skin.json describes what to draw.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -304,6 +304,29 @@ namespace TabDash
                 using (var to = File.Create(target))
                     from.CopyTo(to);
             }
+        }
+
+        // Adds default skins introduced after someone's first run, without touching their own edits.
+        public static void Upgrade()
+        {
+            if (Settings.Prefs.layout >= 1) return;
+            var target = Path.Combine(Folder, "calendar", "skin.json");
+            if (!File.Exists(target))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream("skin.calendar.json"))
+                using (var to = File.Create(target))
+                    from.CopyTo(to);
+            }
+            // the calendar takes the deadlines panel's place (deadlines show up inside it)
+            var layout = File.ReadAllText(Layout);
+            if (layout.Contains("\"deadlines\"") && !layout.Contains("\"calendar\""))
+            {
+                File.Copy(Layout, Layout + ".bak", true);
+                File.WriteAllText(Layout, layout.Replace("\"deadlines\"", "\"calendar\""));
+            }
+            Settings.Prefs.layout = 1;
+            Settings.SavePrefs();
         }
 
         // Moves the current skins and layout aside, then writes fresh ones.

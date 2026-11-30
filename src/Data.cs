@@ -31,7 +31,7 @@ namespace TabDash
 
     static class Data
     {
-        public static volatile string Link, Ssid, Signal, ClaudeError, GitHubError;
+        public static volatile string Link, Ssid, Signal, ClaudeError, GitHubError, CalendarError;
         public static volatile Usage Claude;
         public static volatile GitHub Hub;
         public static volatile SystemInfo System;
@@ -76,6 +76,7 @@ namespace TabDash
             Every(300, ReadClaude, e => ClaudeError = e);
             Every(300, ReadGitHub, e => GitHubError = e);
             Every(30, ReadDeadlines, null);
+            Every(300, Diary.Read, e => CalendarError = e);
         }
 
         // online / portal (a login page is intercepting) / offline

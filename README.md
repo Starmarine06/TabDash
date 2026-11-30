@@ -14,7 +14,7 @@ A status dashboard with big buttons for an old tablet used as a second monitor t
 - CPU, memory, battery, disk space and the hungriest apps
 - Claude plan usage (5 hour and weekly limits), off until you turn it on
 - GitHub notifications and pull requests
-- Deadline countdowns
+- Your Google Calendar: next events on the dashboard and a full month view, with deadlines mixed in
 - Media keys, per-app volume, app launchers, mic mute, lock, sleep, a focus timer, a speed test and your own macros
 
 - Screens off: blacks out every other screen and holds keyboard and mouse until you enter your PIN
@@ -48,6 +48,20 @@ Everything in the SETTINGS tab is saved the moment you tap it.
 | Accent colour, Focus | Colour and focus timer length |
 
 Files live in `%APPDATA%\TabDash`. The same tab opens your skins folder and layout, and can reset them.
+
+## Calendar
+
+1. In Google Calendar on the web, open the calendar's **Settings** and copy **Secret address in iCal format**.
+2. On the dashboard, open **CALENDAR** and tap **Paste link**.
+
+Repeat for more calendars. **Remove links** forgets them all. Tap a day to see what's on it.
+
+- Read only. You add and edit events in Google.
+- It refreshes every 5 minutes, and Google can take longer than that to update the file.
+- Anyone with the secret address can read that calendar. TabDash stores it encrypted for your Windows account. If it leaks, reset it in Google's settings.
+- Clipboard history may keep a copy after you paste. Clear it if you share the PC.
+- Some school and work accounts don't offer the secret address.
+- Other calendars that publish an https `.ics` link work too.
 
 ## Screens off
 
@@ -87,6 +101,7 @@ Deadlines go in `deadlines.txt`, one per line: `2027-01-15 | Submit the report`.
 |---|---|
 | `msftconnecttest.com` | Online or captive portal check, every 15 s |
 | `1.1.1.1` | Ping, every 5 s |
+| Your calendar links | Only once you add one, every 5 minutes |
 | GitHub, through your `gh` login | Only with the GitHub panel on |
 | `api.anthropic.com` | Only with Claude usage on. Your local sign-in token is read and sent there, nowhere else, and never saved by TabDash. The usage endpoint is undocumented and could stop working. |
 | `speed.cloudflare.com` | Only when you tap Speed test (10 MB) |

@@ -41,6 +41,8 @@ namespace TabDash
         public int focus = 25;
         public string pinHash, pinSalt; // screens-off PIN, never stored as typed
         public int brightness = -1;     // level to put back after screens off
+        public List<string> calendars = new List<string>(); // iCal links, encrypted for this Windows user
+        public int layout = 0;          // which default skin changes have been applied
     }
 
     // Runs "TabDash.exe --watch" at sign-in through the current user's Run key.

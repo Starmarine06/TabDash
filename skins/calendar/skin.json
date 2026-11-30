@@ -1,0 +1,11 @@
+{
+  "items": [
+    {"type": "text", "x": 0, "y": 6, "value": "CALENDAR", "size": 13, "color": "dim", "font": "semibold"},
+    {"type": "text", "x": 0, "y": 34, "value": "Nothing coming up.", "size": 15, "color": "faint", "hide": "calendar.any"},
+    {"type": "list", "source": "calendar", "x": 0, "y": 34, "step": 33, "rows": 4, "items": [
+      {"type": "text", "x": 0, "y": 2, "value": "{when}", "size": 14, "color": "dim", "font": "semibold", "alertWhen": "soon"},
+      {"type": "text", "x": 96, "y": 0, "value": "{title}", "size": 17, "max": 32}
+    ]},
+    {"type": "text", "x": 0, "y": 170, "value": "{calendar.status}", "size": 12, "color": "faint", "alertWhen": "calendar.error"}
+  ]
+}
