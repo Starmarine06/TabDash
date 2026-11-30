@@ -1,0 +1,7 @@
+dist/
+*.log
+settings.json
+state.json
+buttons.json
+deadlines.txt
+.credentials.json

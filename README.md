@@ -1,0 +1,88 @@
+<img src="assets/icon.png" width="96" alt="TabDash icon">
+
+# TabDash
+
+A status dashboard with big buttons for an old tablet used as a second monitor through [spacedesk](https://www.spacedesk.net/). One small exe, black and white, and it only repaints what changed, which suits a link that crawls along at 10 fps.
+
+![TabDash with sample data](docs/screenshot.png)
+
+*Screenshot uses sample data.*
+
+## What you get
+
+- Wi-Fi name and signal, speeds, ping, data used today, and a warning when a captive portal wants you to log in again
+- CPU, memory, battery, disk space and the hungriest apps
+- Claude plan usage (5 hour and weekly limits), off until you turn it on
+- GitHub notifications and pull requests
+- Deadline countdowns
+- Media keys, per-app volume, app launchers, mic mute, lock, sleep, a focus timer, a speed test and your own macros
+
+Tapping a button doesn't steal focus from whatever you're doing on the main screen.
+
+## Install
+
+1. Download `TabDash.exe` from [Releases](https://github.com/Starmarine06/TabDash/releases/latest) and put it wherever you like.
+2. Connect your tablet with spacedesk, then run the exe. Without a spacedesk screen it opens as a normal window.
+3. Open **SETTINGS** and switch on **Auto start**. From then on it opens when the tablet connects.
+
+Windows 10 or 11. It uses the .NET Framework that's already part of Windows, so there's nothing else to install. The exe isn't code signed, so SmartScreen may warn you the first time.
+
+Optional extras:
+
+- GitHub panel: install the [GitHub CLI](https://cli.github.com/) and run `gh auth login`.
+- Claude usage panel: sign in to Claude Code on the same PC, then switch it on in SETTINGS.
+
+## Settings
+
+Everything in the SETTINGS tab is saved the moment you tap it.
+
+| Button | What it does |
+|---|---|
+| Auto start | Runs a small watcher at sign-in that opens the dashboard when the tablet connects |
+| Screen | `auto` picks the smallest spacedesk screen, or pin one resolution |
+| Auto close | Closes the dashboard when the tablet disconnects |
+| Claude usage, GitHub | Turn those panels on or off |
+| Show Wi-Fi | Hides the network name and local IP |
+| Accent colour, Focus | Colour and focus timer length |
+
+Files live in `%APPDATA%\TabDash`.
+
+## Your own buttons
+
+Tap **TOOLS > Edit buttons**, change `buttons.json`, then tap **Refresh all**. Each button takes one action:
+
+```json
+{"label": "Mute Discord", "icon": "E720", "keys": "ctrl+shift+m"}
+{"label": "Say gg",       "icon": "E76E", "text": "gg"}
+{"label": "Notes",        "icon": "E70F", "run": "notepad.exe"}
+```
+
+`icon` is a [Segoe MDL2 Assets](https://learn.microsoft.com/windows/apps/design/style/segoe-ui-symbol-font) code. Paths may use variables like `%USERPROFILE%`.
+
+Deadlines go in `deadlines.txt`, one per line: `2027-01-15 | Submit the report`.
+
+**Games:** keystroke and typing macros are blocked while a few anti-cheat games have focus. Media and system buttons that send keys aren't blocked. Use them in a match at your own risk.
+
+## What it talks to
+
+| Where | Why |
+|---|---|
+| `msftconnecttest.com` | Online or captive portal check, every 15 s |
+| `1.1.1.1` | Ping, every 5 s |
+| GitHub, through your `gh` login | Only with the GitHub panel on |
+| `api.anthropic.com` | Only with Claude usage on. Your local sign-in token is read and sent there, nowhere else, and never saved by TabDash. The usage endpoint is undocumented and could stop working. |
+| `speed.cloudflare.com` | Only when you tap Speed test (10 MB) |
+
+No telemetry. This is a personal project and isn't affiliated with Anthropic, GitHub or spacedesk.
+
+## Build
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+That uses the C# compiler included with Windows and writes `dist\TabDash.exe`. `tools\make-icon.ps1` redraws the icon.
+
+## Licence
+
+[MIT](LICENSE)
