@@ -39,6 +39,8 @@ namespace TabDash
         public string accent = "ff5a36";
         public string tab = "MEDIA";
         public int focus = 25;
+        public string pinHash, pinSalt; // screens-off PIN, never stored as typed
+        public int brightness = -1;     // level to put back after screens off
     }
 
     // Runs "TabDash.exe --watch" at sign-in through the current user's Run key.

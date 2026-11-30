@@ -96,6 +96,22 @@ namespace TabDash
 
         public static string Name(Rectangle r) { return r.Width + "x" + r.Height; }
 
+        // Every monitor, spacedesk or not.
+        public static List<Rectangle> Every()
+        {
+            var found = new List<Rectangle>();
+            Native.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr m, IntPtr h, IntPtr r, IntPtr p)
+            {
+                var info = new Native.MONITORINFOEX();
+                info.cbSize = Marshal.SizeOf(info);
+                Native.GetMonitorInfo(m, ref info);
+                found.Add(Rectangle.FromLTRB(info.rcMonitor.Left, info.rcMonitor.Top,
+                                             info.rcMonitor.Right, info.rcMonitor.Bottom));
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
         public static List<Rectangle> All()
         {
             var adapters = new Dictionary<string, string>();

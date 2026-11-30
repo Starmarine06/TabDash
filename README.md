@@ -17,6 +17,8 @@ A status dashboard with big buttons for an old tablet used as a second monitor t
 - Deadline countdowns
 - Media keys, per-app volume, app launchers, mic mute, lock, sleep, a focus timer, a speed test and your own macros
 
+- Screens off: blacks out every other screen and holds keyboard and mouse until you enter your PIN
+
 Tapping a button doesn't steal focus from whatever you're doing on the main screen.
 
 ## Install
@@ -46,6 +48,16 @@ Everything in the SETTINGS tab is saved the moment you tap it.
 | Accent colour, Focus | Colour and focus timer length |
 
 Files live in `%APPDATA%\TabDash`. The same tab opens your skins folder and layout, and can reset them.
+
+## Screens off
+
+Set a PIN under **SETTINGS > Set PIN**, then tap **SYSTEM > Screens off**. Every screen except the dashboard's goes black, a laptop panel drops to minimum brightness, and keyboard and mouse stop working outside the tablet. Type the PIN on the tablet or the keyboard, then OK.
+
+- The screens are covered, not powered off. A laptop backlight may still glow faintly.
+- This isn't a security lock. Ctrl+Alt+Del, signing out or restarting gets past it. Use Win+L when it matters.
+- If the tablet disconnects while screens are off, Windows locks.
+- Game controllers aren't blocked, and an exclusive fullscreen game may draw over the cover.
+- Forgot the PIN? Restart, then delete `pinHash` and `pinSalt` from `settings.json`.
 
 ## Skins
 

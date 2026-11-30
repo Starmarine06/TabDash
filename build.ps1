@@ -10,7 +10,7 @@ $resources += Get-ChildItem "$root\skins" -Directory | ForEach-Object { "/resour
 
 & $csc /nologo /nowarn:649 /codepage:65001 /target:winexe /optimize /platform:anycpu `
     "/out:$root\dist\TabDash.exe" "/win32icon:$root\assets\icon.ico" `
-    /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll `
     $resources `
     (Get-ChildItem "$root\src\*.cs" | ForEach-Object FullName)
 

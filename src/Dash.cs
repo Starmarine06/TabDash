@@ -31,7 +31,7 @@ namespace TabDash
         public Action<Graphics> Paint;
     }
 
-    class Dash : Form, ICanvas
+    partial class Dash : Form, ICanvas
     {
         const int W = 1280, H = 800;
         static readonly Color Bg = Hex("000000"), Fg = Hex("f2f2f2"), Dim = Hex("8a8a8a"), Faint = Hex("505050"),
@@ -146,6 +146,7 @@ namespace TabDash
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             timer.Stop();
+            ScreensOn();
             traffic.Save();
             base.OnFormClosing(e);
         }
@@ -436,6 +437,7 @@ namespace TabDash
                       () => muted = Audio.Mic(true), muted == true),
                     C("task", "E9D9", "Task Manager", () => Actions.Open("taskmgr.exe", "")),
                     Key("E7F4", "Show desktop", "win+d"),
+                    C("off", "E7E8", "Screens off", ScreensOff),
                     C("lock", "E72E", "Lock", () => Native.LockWorkStation()),
                     C("sleep", "E708", "Sleep", () => Application.SetSuspendState(PowerState.Suspend, false, false), false, true) };
             if (tab == "TOOLS")
@@ -501,6 +503,7 @@ namespace TabDash
                 C("set-layout", "E70F", "Edit layout", () => Actions.Open("notepad.exe", "\"" + Skins.Layout + "\"")),
                 C("set-reset", "E72C", "Reset skins", () => { Skins.Reset(); Skins.Reload(true); Say("Old skins moved to a backup folder", 6); },
                   false, true),
+                C("set-pin", "E72E", Pin.IsSet ? "Change PIN" : "Set PIN", ChangePin),
                 C("set-folder", "E838", "Settings folder", () => Actions.Open(Settings.Folder, "")) };
         }
 
@@ -540,6 +543,7 @@ namespace TabDash
 
         void Deck()
         {
+            if (asking != Asking.Nothing) { Pad(); return; }
             for (int i = 0; i < Tabs.Length; i++)
             {
                 var name = Tabs[i];
@@ -663,6 +667,7 @@ namespace TabDash
         void Tick()
         {
             ticks++;
+            GuardBlackout();
             if (auto && Settings.Prefs.autoClose && ticks % 2 == 0 && !FollowTab()) return;
             traffic.Sample();
             if (ticks % 2 == 0)

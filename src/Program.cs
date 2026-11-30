@@ -58,6 +58,7 @@ namespace TabDash
                 // stay out of the way of whatever else is running
                 using (var me = Process.GetCurrentProcess()) me.PriorityClass = ProcessPriorityClass.BelowNormal;
                 Settings.Create();
+                Backlight.Restore(); // in case screens off ended with a crash or a restart
                 Skins.WriteDefaults();
                 Skins.Reload(true);
                 Data.Start();
