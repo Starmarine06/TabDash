@@ -517,8 +517,6 @@ namespace TabDash
                     Place();
                 }),
                 Setting("close", "E8BB", "Auto close: " + OnOff(p.autoClose), p.autoClose, () => p.autoClose = !p.autoClose),
-                Setting("oxide", "E8D6", "Oxide: " + p.oxide, p.oxide != "off",
-                        () => p.oxide = After(new[] { "notify", "close", "off" }, p.oxide)),
                 Setting("updates", "E895", "Update check: " + OnOff(p.updates), p.updates, () =>
                 {
                     p.updates = !p.updates;
@@ -535,6 +533,9 @@ namespace TabDash
                   false, true),
                 C("set-pin", "E72E", Pin.IsSet ? "Change PIN" : "Set PIN", ChangePin),
                 C("set-folder", "E838", "Open folder", () => Actions.Open(Settings.Folder, "")) };
+            if (OxideInstalled())
+                tiles.Insert(3, Setting("oxide", "E8D6", "Oxide: " + p.oxide, p.oxide != "off",
+                                        () => p.oxide = After(new[] { "notify", "close", "off" }, p.oxide)));
             // an update waiting to be installed goes first, where it will be seen
             var release = Updates.Found;
             if (release != null) tiles.Insert(0, C("set-install", "E896", "Update to " + release.version, InstallUpdate, true, true));
@@ -587,13 +588,14 @@ namespace TabDash
             }
             if (tab == "MIXER") { Mixer(); return; }
             var choices = Choices();
-            if (choices.Count > 12) // eleven to a page, plus a key for the next one
+            bool paged = choices.Count > 12;
+            if (paged) // eleven to a page, plus a key for the next one
             {
                 int sheets = (choices.Count + 10) / 11, at = page % sheets;
                 choices = choices.Skip(at * 11).Take(11).ToList();
                 choices.Add(C("next-page", "E712", "More  " + (at + 1) + "/" + sheets, () => page = at + 1));
             }
-            int tall = choices.Count <= 6 ? 162 : 76; // one row fills the whole deck
+            int tall = !paged && choices.Count <= 6 ? 162 : 76; // one row fills the whole deck, pages keep one size
             for (int i = 0; i < Math.Min(choices.Count, 12); i++)
             {
                 var c = choices[i];

@@ -81,7 +81,7 @@ Open **ALERTS** and tap **Show**. The dashboard lists the three newest toasts fr
 
 Set a PIN under **SETTINGS > Set PIN**, then tap **SYSTEM > Screens off**. Every screen except the dashboard's goes black, a laptop panel drops to minimum brightness, and keyboard and mouse stop working outside the tablet. Type the PIN on the tablet or the keyboard, then OK.
 
-**SETTINGS > Oxide** picks what happens to [Oxide](https://github.com/Starmarine06/oxide) when the screens go off: `notify` says on the tablet that it's still running, `close` quits it (needs an Oxide build with `--quit`), `off` does nothing.
+With Oxide installed, **SETTINGS > Oxide** picks what happens to [Oxide](https://github.com/Starmarine06/oxide) when the screens go off: `notify` says on the tablet that it's still running, `close` quits it (needs Oxide 1.5.0 or newer), `off` does nothing.
 
 ## Updates
 

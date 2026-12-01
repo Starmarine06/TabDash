@@ -8,6 +8,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace TabDash
 {
@@ -209,6 +210,15 @@ namespace TabDash
             TopMost = true;
             Ask(Asking.Unlock);
             OxideOnScreensOff();
+        }
+
+        // Oxide's installer registers itself here, for one user or for the whole machine.
+        static bool OxideInstalled()
+        {
+            foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                using (var key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Oxide"))
+                    if (key != null) return true;
+            return false;
         }
 
         // Tell the user Oxide is still going, or ask it to quit, as chosen in Settings.
