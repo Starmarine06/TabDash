@@ -1,6 +1,7 @@
 // Screens off: black covers over every other screen, input held back, and a PIN to get back.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Management;
@@ -207,6 +208,26 @@ namespace TabDash
             blackout = new Blackout(screen.Value, digit => BeginInvoke((Action)(() => { PadKey(digit); Render(); })));
             TopMost = true;
             Ask(Asking.Unlock);
+            OxideOnScreensOff();
+        }
+
+        // Tell the user Oxide is still going, or ask it to quit, as chosen in Settings.
+        void OxideOnScreensOff()
+        {
+            if (Settings.Prefs.oxide == "off") return;
+            foreach (var running in Process.GetProcessesByName("oxide"))
+                using (running)
+                {
+                    if (Settings.Prefs.oxide != "close") { Say("Oxide is still running", 5); return; }
+                    try
+                    {
+                        // A second launch with --quit hands the request to the running copy.
+                        using (Process.Start(running.MainModule.FileName, "--quit")) { }
+                        Say("Closing Oxide", 5);
+                    }
+                    catch (System.ComponentModel.Win32Exception) { Say("Could not close Oxide", 5); }
+                    return;
+                }
         }
 
         void ScreensOn()

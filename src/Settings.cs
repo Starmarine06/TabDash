@@ -36,6 +36,8 @@ namespace TabDash
         public bool animate = true;
         public bool network = true;   // show the Wi-Fi name and local IP
         public bool autoClose = true; // close when the tab disconnects
+        public string oxide = "notify"; // on screens off: notify, close or off
+        public bool updates = true;  // look for a newer release at startup
         public bool full = true;
         public string screen = "auto";
         public string accent = "ff5a36";

@@ -503,7 +503,7 @@ namespace TabDash
         {
             var p = Settings.Prefs;
             bool startup = Startup.Enabled;
-            return new List<Choice> {
+            var tiles = new List<Choice> {
                 C("set-startup", "E7E8", "Auto start: " + OnOff(startup), () =>
                 {
                     Startup.Enabled = !startup;
@@ -517,6 +517,13 @@ namespace TabDash
                     Place();
                 }),
                 Setting("close", "E8BB", "Auto close: " + OnOff(p.autoClose), p.autoClose, () => p.autoClose = !p.autoClose),
+                Setting("oxide", "E8D6", "Oxide: " + p.oxide, p.oxide != "off",
+                        () => p.oxide = After(new[] { "notify", "close", "off" }, p.oxide)),
+                Setting("updates", "E895", "Update check: " + OnOff(p.updates), p.updates, () =>
+                {
+                    p.updates = !p.updates;
+                    if (p.updates) Updates.CheckInBackground();
+                }),
                 Setting("claude", "E9D9", "Claude usage: " + OnOff(p.claude), p.claude, () => p.claude = !p.claude),
                 Setting("github", "E943", "GitHub: " + OnOff(p.github), p.github, () => p.github = !p.github),
                 Setting("network", "E701", "Show Wi-Fi: " + OnOff(p.network), p.network, () => p.network = !p.network),
@@ -528,6 +535,10 @@ namespace TabDash
                   false, true),
                 C("set-pin", "E72E", Pin.IsSet ? "Change PIN" : "Set PIN", ChangePin),
                 C("set-folder", "E838", "Open folder", () => Actions.Open(Settings.Folder, "")) };
+            // an update waiting to be installed goes first, where it will be seen
+            var release = Updates.Found;
+            if (release != null) tiles.Insert(0, C("set-install", "E896", "Update to " + release.version, InstallUpdate, true, true));
+            return tiles;
         }
 
         static void ApplyAccent()
@@ -576,6 +587,12 @@ namespace TabDash
             }
             if (tab == "MIXER") { Mixer(); return; }
             var choices = Choices();
+            if (choices.Count > 12) // eleven to a page, plus a key for the next one
+            {
+                int sheets = (choices.Count + 10) / 11, at = page % sheets;
+                choices = choices.Skip(at * 11).Take(11).ToList();
+                choices.Add(C("next-page", "E712", "More  " + (at + 1) + "/" + sheets, () => page = at + 1));
+            }
             int tall = choices.Count <= 6 ? 162 : 76; // one row fills the whole deck
             for (int i = 0; i < Math.Min(choices.Count, 12); i++)
             {
@@ -688,9 +705,39 @@ namespace TabDash
             return false;
         }
 
+        bool updateSaid, installing;
+
+        void InstallUpdate()
+        {
+            if (installing) return;
+            installing = true;
+            Say("Downloading the update…", 30);
+            new Thread(() =>
+            {
+                string error = null;
+                try { Updates.Install(auto); }
+                catch (Exception e) { error = e.Message; }
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        installing = false;
+                        if (error == null) { Close(); Application.ExitThread(); }
+                        else { Say("Update failed: " + error, 10); Render(); }
+                    }));
+                }
+                catch (InvalidOperationException) { } // the window closed meanwhile
+            }) { IsBackground = true }.Start();
+        }
+
         void Tick()
         {
             ticks++;
+            if (!updateSaid && Updates.Found != null)
+            {
+                updateSaid = true;
+                Say("TabDash " + Updates.Found.version + " is out. Install it from SETTINGS", 10);
+            }
             GuardBlackout();
             if (auto && Settings.Prefs.autoClose && ticks % 2 == 0 && !FollowTab()) return;
             traffic.Sample();

@@ -81,6 +81,12 @@ Open **ALERTS** and tap **Show**. The dashboard lists the three newest toasts fr
 
 Set a PIN under **SETTINGS > Set PIN**, then tap **SYSTEM > Screens off**. Every screen except the dashboard's goes black, a laptop panel drops to minimum brightness, and keyboard and mouse stop working outside the tablet. Type the PIN on the tablet or the keyboard, then OK.
 
+**SETTINGS > Oxide** picks what happens to [Oxide](https://github.com/Starmarine06/oxide) when the screens go off: `notify` says on the tablet that it's still running, `close` quits it (needs an Oxide build with `--quit`), `off` does nothing.
+
+## Updates
+
+At startup the dashboard asks GitHub whether there's a newer release. If there is, it says so on the tablet and **SETTINGS** shows an **Update to** key. Tap it twice: the new `TabDash.exe` is downloaded, checked against the release's SHA-256, swapped in and started. Nothing is downloaded before that. **SETTINGS > Update check** turns it off.
+
 - The screens are covered, not powered off. A laptop backlight may still glow faintly.
 - This isn't a security lock. Ctrl+Alt+Del, signing out or restarting gets past it. Use Win+L when it matters.
 - If the tablet disconnects while screens are off, Windows locks.
@@ -116,6 +122,7 @@ Deadlines go in `deadlines.txt`, one per line: `2027-01-15 | Submit the report`.
 | `msftconnecttest.com` | Online or captive portal check, every 15 s |
 | `1.1.1.1` | Ping, every 5 s |
 | Your calendar links | Only once you add one, every 5 minutes |
+| `api.github.com`, for the latest release | At startup, unless Update check is off. The exe is downloaded only when you tap Update |
 | GitHub, through your `gh` login | Only with the GitHub panel on |
 | `api.anthropic.com` | Only with Claude usage on: once at start, then hourly, plus when you tap the panel. Your local sign-in token is read and sent there, nowhere else, and never saved by TabDash. The usage endpoint is undocumented and could stop working. |
 | `speed.cloudflare.com` | Only when you tap Speed test (10 MB) |

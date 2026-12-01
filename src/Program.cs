@@ -50,7 +50,13 @@ namespace TabDash
             bool watching = args.Contains("--watch"), first;
             using (var mutex = new Mutex(true, watching ? "TabDashWatcher" : "TabDashSingleInstance", out first))
             {
-                if (!first) return;
+                if (!first)
+                {
+                    if (!args.Contains("--updated")) return;
+                    // the copy being replaced is on its way out
+                    try { if (!mutex.WaitOne(15000)) return; }
+                    catch (AbandonedMutexException) { }
+                }
                 Settings.LoadPrefs();
                 if (watching) { Watch(); return; }
                 if (Startup.Enabled) Startup.Enabled = true; // keep the path right if the exe moved
@@ -63,6 +69,8 @@ namespace TabDash
                 Skins.Upgrade();
                 Skins.Reload(true);
                 Data.Start();
+                Updates.CleanUp();
+                if (Settings.Prefs.updates) Updates.CheckInBackground();
                 Application.EnableVisualStyles();
                 var dash = new Dash(args.Contains("--auto"));
                 Application.Run(dash);
