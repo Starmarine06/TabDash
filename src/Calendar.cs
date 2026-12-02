@@ -357,6 +357,18 @@ namespace TabDash
             version++;
         }
 
+        // Forgets the newest link, so a wrong paste can be undone without losing the others.
+        public static string RemoveLast()
+        {
+            var stored = Settings.Prefs.calendars;
+            if (stored.Count == 0) return "No calendar links to remove";
+            stored.RemoveAt(stored.Count - 1);
+            Settings.SavePrefs();
+            events = new List<CalendarEvent>();
+            version++;
+            return stored.Count == 0 ? "Last calendar removed" : "Newest calendar removed, " + stored.Count + " left";
+        }
+
         static List<string> Urls()
         {
             var urls = new List<string>();
@@ -377,22 +389,41 @@ namespace TabDash
         {
             var all = new List<CalendarEvent>();
             var urls = Urls();
+            int failed = 0;
+            Exception first = null;
             for (int i = 0; i < urls.Count; i++)
             {
-                var request = (HttpWebRequest)WebRequest.Create(urls[i]);
-                request.UserAgent = "tabdash/1.3";
-                request.Timeout = request.ReadWriteTimeout = 20000;
-                using (var response = request.GetResponse())
-                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                // one broken link must not hide the calendars that still work
+                try
                 {
-                    var parsed = ICal.Parse(reader.ReadToEnd());
-                    foreach (var e in parsed) e.Uid = i + ":" + e.Uid;
-                    all.AddRange(parsed);
+                    var request = (HttpWebRequest)WebRequest.Create(urls[i]);
+                    request.UserAgent = "tabdash/1.3";
+                    request.Timeout = request.ReadWriteTimeout = 20000;
+                    using (var response = request.GetResponse())
+                    using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                    {
+                        var parsed = ICal.Parse(reader.ReadToEnd());
+                        foreach (var e in parsed) e.Uid = i + ":" + e.Uid;
+                        all.AddRange(parsed);
+                    }
+                }
+                catch (Exception e)
+                {
+                    failed++;
+                    if (first == null) first = e;
                 }
             }
-            events = all;
-            ReadAt = DateTime.Now;
-            version++;
+            if (failed < urls.Count || urls.Count == 0)
+            {
+                events = all;
+                ReadAt = DateTime.Now;
+                version++;
+            }
+            if (first != null)
+            {
+                if (urls.Count == 1) throw first;
+                throw new InvalidDataException(failed + " of " + urls.Count + " calendars failed: " + first.Message);
+            }
         }
 
         // Calendar events plus the deadlines file, as all day entries.
@@ -616,7 +647,7 @@ namespace TabDash
 
             var status = Data.CalendarError != null ? "Can't refresh (" + Data.CalendarError + ")"
                 : Diary.Links == 0 ? "No calendar linked. Copy your secret iCal address, then tap Paste link."
-                : Diary.ReadAt == DateTime.MinValue ? "Loading…" : "Updated " + Diary.ReadAt.ToString("HH:mm", culture);
+                : Diary.ReadAt == DateTime.MinValue ? "Loading…" : (Diary.Links > 1 ? Diary.Links + " calendars · " : "") + "Updated " + Diary.ReadAt.ToString("HH:mm", culture);
             Write(1248, 58, status, 12, Data.CalendarError != null ? Accent : Dim, Text_, 1);
         }
 
@@ -633,7 +664,8 @@ namespace TabDash
                     Data.Refresh();
                 }),
                 C("cal-refresh", "E72C", "Refresh", () => Data.Refresh()),
-                C("cal-clear", "E74D", "Remove links", () => { Diary.Clear(); Say("Calendar links removed", 4); }, false, true) };
+                C("cal-last", "E738", "Remove newest", () => Say(Diary.RemoveLast(), 5), false, true),
+                C("cal-clear", "E74D", "Remove all", () => { Diary.Clear(); Say("Calendar links removed", 4); }, false, true) };
         }
     }
 }
