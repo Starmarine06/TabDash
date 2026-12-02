@@ -59,7 +59,7 @@ Files live in `%APPDATA%\TabDash`. The same tab opens your skins folder and layo
 
 The current or next event gets a large card with a countdown, the rest are grouped by day, and each title keeps its own colour.
 
-Repeat for more calendars, each link gets added to the rest. **Remove newest** undoes the last paste, **Remove all** forgets every link. If one link fails, the others keep working. Tap a day to see what's on it.
+Repeat for more calendars, each link gets added to the rest. **Links** lists every calendar with its name, event count and any error, and a **Remove** button (tap twice) for each. **Remove all** forgets every link. If one link fails, the others keep working. Tap a day to see what's on it.
 
 - Read only. You add and edit events in Google.
 - It refreshes every 5 minutes, and Google can take longer than that to update the file.

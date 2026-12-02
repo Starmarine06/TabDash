@@ -332,6 +332,10 @@ namespace TabDash
         static int cachedVersion = -1;
         public static DateTime ReadAt;
 
+        // What the last refresh found for each saved link.
+        public class LinkInfo { public string Name = "", Error = ""; public int Events; public bool Foreign; }
+        static volatile Dictionary<string, LinkInfo> known = new Dictionary<string, LinkInfo>();
+
         public static int Links { get { return Settings.Prefs.calendars.Count; } }
 
         // Accepts an https address ending in .ics. Returns a message for the screen.
@@ -357,16 +361,40 @@ namespace TabDash
             version++;
         }
 
-        // Forgets the newest link, so a wrong paste can be undone without losing the others.
-        public static string RemoveLast()
+        public static string RemoveAt(int index)
         {
             var stored = Settings.Prefs.calendars;
-            if (stored.Count == 0) return "No calendar links to remove";
-            stored.RemoveAt(stored.Count - 1);
+            if (index < 0 || index >= stored.Count) return "That calendar is already gone";
+            stored.RemoveAt(index);
             Settings.SavePrefs();
             events = new List<CalendarEvent>();
             version++;
-            return stored.Count == 0 ? "Last calendar removed" : "Newest calendar removed, " + stored.Count + " left";
+            return stored.Count == 0 ? "Calendar removed" : "Calendar removed, " + stored.Count + " left";
+        }
+
+        // One entry per saved link, in saved order. Never shows the address itself (it is a secret).
+        public static List<LinkInfo> Describe()
+        {
+            var list = new List<LinkInfo>();
+            foreach (var stored in Settings.Prefs.calendars.ToArray())
+            {
+                string url = null;
+                try
+                {
+                    url = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), null,
+                                                                          DataProtectionScope.CurrentUser));
+                }
+                catch (CryptographicException) { }
+                LinkInfo info;
+                if (url == null) info = new LinkInfo { Name = "Saved by another Windows account", Foreign = true };
+                else if (!known.TryGetValue(url, out info))
+                {
+                    Uri address;
+                    info = new LinkInfo { Name = Uri.TryCreate(url, UriKind.Absolute, out address) ? address.Host : "Calendar" };
+                }
+                list.Add(info);
+            }
+            return list;
         }
 
         static List<string> Urls()
@@ -391,8 +419,11 @@ namespace TabDash
             var urls = Urls();
             int failed = 0;
             Exception first = null;
+            var seen = new Dictionary<string, LinkInfo>();
             for (int i = 0; i < urls.Count; i++)
             {
+                var info = new LinkInfo();
+                seen[urls[i]] = info;
                 // one broken link must not hide the calendars that still work
                 try
                 {
@@ -402,17 +433,26 @@ namespace TabDash
                     using (var response = request.GetResponse())
                     using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
                     {
-                        var parsed = ICal.Parse(reader.ReadToEnd());
+                        var text = reader.ReadToEnd();
+                        var parsed = ICal.Parse(text);
                         foreach (var e in parsed) e.Uid = i + ":" + e.Uid;
                         all.AddRange(parsed);
+                        info.Events = parsed.Count;
+                        var title = System.Text.RegularExpressions.Regex.Match(text, @"^X-WR-CALNAME:(.+?)\r?$",
+                                                                               System.Text.RegularExpressions.RegexOptions.Multiline);
+                        info.Name = title.Success ? title.Groups[1].Value.Trim().Replace("\\,", ",").Replace("\\;", ";")
+                                                  : new Uri(urls[i]).Host;
                     }
                 }
                 catch (Exception e)
                 {
                     failed++;
+                    info.Error = e.Message;
+                    try { info.Name = new Uri(urls[i]).Host; } catch (UriFormatException) { info.Name = "Calendar"; }
                     if (first == null) first = e;
                 }
             }
+            known = seen;
             if (failed < urls.Count || urls.Count == 0)
             {
                 events = all;
@@ -605,8 +645,52 @@ namespace TabDash
             if (list.Count > shown) Write(1248, 250, "+" + (list.Count - shown) + " more", 12, Dim, Text_, 1);
         }
 
+        bool managing;          // showing the saved links instead of the month
+        int armedLink = -1;     // the link whose Remove was tapped once
+        DateTime armedLinkUntil;
+
+        // Every saved calendar with a button to drop just that one.
+        void LinksView()
+        {
+            var links = Diary.Describe();
+            Write(32, 16, "Calendar links", 40, Fg, Light);
+            Write(1248, 22, links.Count + (links.Count == 1 ? " calendar" : " calendars"), 20, Dim, Text_, 1);
+            if (links.Count == 0)
+            {
+                Write(32, 100, "Nothing linked. Copy your secret iCal address, then tap Paste link.", 18, Dim);
+                return;
+            }
+            if (armedLink >= 0 && DateTime.Now > armedLinkUntil) armedLink = -1;
+            for (int i = 0; i < links.Count && i < 7; i++)
+            {
+                var l = links[i];
+                int y = 84 + i * 68;
+                bool bad = l.Error.Length > 0 || l.Foreign;
+                Box(32, y, 1216, 60, KeyFill, bad ? Accent : Rule);
+                Box(32, y, 5, 60, bad ? Accent : Colour("#" + Palette[i % Palette.Length], Accent));
+                Write(54, y + 6, Clip(l.Name, 60), 22, Fg, Light);
+                Write(54, y + 34, l.Foreign ? "Can't be read here. Remove it and paste the link again."
+                      : l.Error.Length > 0 ? Clip("Can't refresh: " + l.Error, 90)
+                      : Diary.ReadAt == DateTime.MinValue ? "Loading…"
+                      : l.Events + (l.Events == 1 ? " event" : " events"), 14, bad ? Accent : Dim);
+                bool sure = armedLink == i;
+                Box(1056, y + 8, 180, 44, sure ? Accent : Bg, sure ? Accent : Rule);
+                Write(1146, y + 18, sure ? "Tap again" : "Remove", 17, sure ? Bg : Fg, Bold, 0.5f);
+                int at = i;
+                Hit(1056, y + 8, 180, 44, () =>
+                {
+                    if (armedLink != at) { armedLink = at; armedLinkUntil = DateTime.Now.AddSeconds(4); return; }
+                    armedLink = -1;
+                    Say(Diary.RemoveAt(at), 5);
+                    Data.Refresh();
+                });
+            }
+            if (links.Count > 7) Write(32, 84 + 7 * 68, "+" + (links.Count - 7) + " more. Remove one to see them.", 14, Dim);
+        }
+
         void CalendarView()
         {
+            if (managing) { LinksView(); return; }
             var culture = CultureInfo.InvariantCulture;
             var today = DateTime.Today;
             var now = DateTime.Now;
@@ -664,7 +748,7 @@ namespace TabDash
                     Data.Refresh();
                 }),
                 C("cal-refresh", "E72C", "Refresh", () => Data.Refresh()),
-                C("cal-last", "E738", "Remove newest", () => Say(Diary.RemoveLast(), 5), false, true),
+                C("cal-links", "E71D", managing ? "Month view" : "Links", () => { managing = !managing; armedLink = -1; }, managing),
                 C("cal-clear", "E74D", "Remove all", () => { Diary.Clear(); Say("Calendar links removed", 4); }, false, true) };
         }
     }
